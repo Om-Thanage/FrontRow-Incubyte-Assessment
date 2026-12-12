@@ -115,6 +115,33 @@ test("abandoned and expired checkouts release the complete group", async (t) => 
     409,
   );
 });
+test("a group can reclaim seats that expired while waiting for the event lock", async (t) => {
+  const { request, fan, staff, path, db, list } = await catalog(t);
+  const group = { tickets: 3, seats: [1, 2, 3] };
+  assert.equal((await request(path + "/holds", group, fan)).status, 201);
+  const blocker = await db.connect();
+  try {
+    await blocker.query("BEGIN");
+    await blocker.query("SELECT id FROM events FOR UPDATE");
+    const pending = request(path + "/holds", group, staff);
+    const deadline = Date.now() + 5000;
+    while (true) {
+      const blocked = await blocker.query(
+        "SELECT 1 FROM pg_locks WHERE NOT granted AND pg_backend_pid() = ANY(pg_blocking_pids(pid))",
+      );
+      if (blocked.rowCount) break;
+      assert.ok(Date.now() < deadline, "the second buyer should wait for the lock");
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    await blocker.query("UPDATE holds SET expires=statement_timestamp()");
+    await blocker.query("COMMIT");
+    assert.equal((await pending).status, 201);
+    assert.deepEqual((await list())[0].held, group.seats);
+  } finally {
+    blocker.release(true);
+  }
+});
+
 test("cancelled tickets receive a simulated refund window skipping weekends", async (t) => {
   const { request, fan, path } = await catalog(t);
   const b = (await request(path + "/book", { tickets: 2 }, fan)).data;
