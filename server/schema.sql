@@ -40,6 +40,9 @@ CREATE TABLE IF NOT EXISTS bookings (
  UNIQUE(id,event_id)
 );
 
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS total numeric(14,2)
+ GENERATED ALWAYS AS (unit_price*tickets) STORED;
+
 CREATE TABLE IF NOT EXISTS claims (
  event_id uuid NOT NULL,
  seat integer NOT NULL CHECK(seat>0),
@@ -51,7 +54,7 @@ CREATE INDEX IF NOT EXISTS claims_by_booking ON claims(booking);
 
 CREATE OR REPLACE VIEW receipts AS
  SELECT b.id,b.owner,b.event_id AS "eventId", b.tickets,b.seats,b.status,
- b.booked_at AS "bookedAt",(b.unit_price*b.tickets)::float AS total,
+ b.booked_at AS "bookedAt",b.total::float AS total,
  e.name,e.venue,e.date,e.art,e.category
  FROM bookings b JOIN events e ON e.id=b.event_id;
 
