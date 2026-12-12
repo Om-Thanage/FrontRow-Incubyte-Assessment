@@ -1,3 +1,10 @@
+export type Zone = {
+  name: string;
+  capacity: number;
+  price: number;
+  available: number;
+  held: number;
+};
 export type Show = {
   id: string;
   code: string;
@@ -10,6 +17,7 @@ export type Show = {
   seats: number;
   taken: number[];
   held: number[];
+  zones: Zone[];
   performers: string;
   description: string;
   available: number;
@@ -19,6 +27,7 @@ export type Booking = Pick<
   "name" | "venue" | "date" | "art" | "category" | "id"
 > & {
   tickets: number;
+  zone: string | null;
   total: number;
   seats: number[];
   status: "confirmed" | "cancelled";
@@ -37,6 +46,28 @@ export class ApiError extends Error {
 export type Session = { user: { email: string; role: string }; token: string };
 export const money = (value: number) =>
   "₹" + value.toLocaleString("en-IN", { maximumFractionDigits: 2 });
+export function prices(show: Show) {
+  const amounts = show.zones.map((z) => z.price);
+  if (show.seats || !amounts.length) amounts.push(show.price);
+  return amounts;
+}
+export function priceLabel(show: Show) {
+  const values = prices(show);
+  return (new Set(values).size > 1 ? "From " : "") + money(Math.min(...values));
+}
+export const capacity = (show: Show) =>
+  show.zones.reduce((n, z) => n + z.capacity, show.seats);
+export const heldCount = (show: Show) =>
+  show.zones.reduce((n, z) => n + z.held, show.held.length);
+export function ticketLabel(order: {
+  zone?: string | null;
+  seats: number[];
+  tickets: number;
+}) {
+  return order.zone
+    ? order.tickets + " × " + order.zone + " · Standing"
+    : order.seats.map(seatLabel).join(", ");
+}
 export const day = (date: string) =>
   new Date(date).toLocaleDateString("en-IN", {
     timeZone: "Asia/Kolkata",

@@ -12,7 +12,7 @@ import {
 import {
   day,
   time,
-  seatLabel,
+  ticketLabel,
   money,
   api,
   ApiError,
@@ -24,6 +24,8 @@ export type Hold = {
   id: string;
   expires: string;
   seats: number[];
+  tickets: number;
+  zone?: string;
   price: number;
 };
 type Props = {
@@ -51,7 +53,8 @@ export function Checkout({ show, hold, back, done }: Props) {
     Math.ceil((Date.parse(hold.expires) - now) / 1000),
   );
   const busy = stage === "processing" || stage === "paid";
-  const total = hold.price * hold.seats.length;
+  const total = hold.price * hold.tickets;
+  const selection = hold.zone ? "passes" : "seats";
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 500);
     return () => clearInterval(timer);
@@ -65,8 +68,8 @@ export function Checkout({ show, hold, back, done }: Props) {
         api<Booking>(
           "/events/" + show.id + "/book",
           {
-            tickets: hold.seats.length,
-            seats: hold.seats,
+            tickets: hold.tickets,
+            ...(hold.zone ? { zone: hold.zone } : { seats: hold.seats }),
             holdId: hold.id,
             expectedPrice: hold.price,
             payment: method,
@@ -119,14 +122,14 @@ export function Checkout({ show, hold, back, done }: Props) {
             {method} ·{" "}
             {stage === "paid"
               ? "Your tickets are ready"
-              : "Confirming your seats…"}
+              : "Confirming your tickets…"}
           </p>
         </div>
       ) : stage === "issue" ? (
         <div className="grid gap-5 mt-6">
           <p role="alert">{error}</p>
           <button className="primary" onClick={() => back()}>
-            Return to seats
+            Return to {selection}
           </button>
         </div>
       ) : (
@@ -146,11 +149,11 @@ export function Checkout({ show, hold, back, done }: Props) {
             <p>{show.venue}</p>
             <b className="flex gap-2 items-center mt-3">
               <Ticket size={18} />
-              {hold.seats.map(seatLabel).join(", ")}
+              {ticketLabel(hold)}
             </b>
             <div className="flex justify-between pt-3 mt-3 border-t border-white/15">
               <p>
-                {hold.seats.length} × {money(hold.price)}
+                {hold.tickets} × {money(hold.price)}
               </p>
               <b>{money(total)}</b>
             </div>
@@ -192,12 +195,10 @@ export function Checkout({ show, hold, back, done }: Props) {
               </button>
             </>
           ) : (
-            <p role="alert">
-              Your hold expired. Return to the seat map to check availability.
-            </p>
+            <p role="alert">Your hold expired. Return to check availability.</p>
           )}
           <button className="w-full mt-4 back" onClick={() => back()}>
-            <ArrowLeft /> Change seats
+            <ArrowLeft /> Change {selection}
           </button>
         </>
       )}

@@ -35,6 +35,14 @@ export function SeatPicker({
   done,
 }: Props) {
   const [seats, setSeats] = useState<number[]>([]);
+  const seatCount = show.seats - show.taken.length;
+  const [standing, setStanding] = useState(!seatCount && !!show.zones.length);
+  const [area, setArea] = useState(
+    show.zones.find((z) => z.available)?.name ?? show.zones[0]?.name,
+  );
+  const [tickets, setTickets] = useState(1);
+  const zone = show.zones.find((z) => z.name === area);
+  const floor = standing && show.zones.length > 0;
   const [view, setView] = useState(
     show.taken.includes(6) ? 1 : Math.min(6, show.seats),
   );
@@ -76,9 +84,9 @@ export function SeatPicker({
     try {
       setHold(
         await api<Hold>("/events/" + show.id + "/holds", {
-          tickets: seats.length,
-          seats,
-          expectedPrice: show.price,
+          ...(floor
+            ? { tickets, zone: zone?.name, expectedPrice: zone?.price }
+            : { tickets: seats.length, seats, expectedPrice: show.price }),
         }),
       );
     } catch (err) {
@@ -120,154 +128,271 @@ export function SeatPicker({
       <p>
         {day(show.date)} · {time(show.date)} IST · {show.venue}
       </p>
-      <div className="picker">
-        <section className="map">
-          <div className="flex items-center justify-between">
-            <b>Choose seats</b>
-            <small>{show.available} available</small>
-          </div>
-          <div className="groupRow">
-            <span>
-              <Users size={15} />
-              Sit together
-            </span>
-            {[2, 3, 4, 5, 6].map((n) => (
+      {!!show.zones.length && !!show.seats && (
+        <div className="flex gap-2 mt-4">
+          {[false, true].map((mode) => (
+            <button
+              key={String(mode)}
+              className="chip admission"
+              aria-pressed={floor === mode}
+              disabled={busy}
+              onClick={() => {
+                setStanding(mode);
+                setError("");
+              }}
+            >
+              {mode ? "Standing zones" : "Numbered seats"}
+            </button>
+          ))}
+        </div>
+      )}
+      {floor ? (
+        <div className="picker floor">
+          <section className="map">
+            <div className="stage">Stage</div>
+            {show.zones.map((z, i) => (
               <button
-                key={n}
-                disabled={busy}
-                aria-label={"Find " + n + " together"}
-                onClick={() => group(n)}
+                className="zoneBand"
+                key={z.name}
+                aria-label={"Choose " + z.name}
+                aria-pressed={area === z.name}
+                disabled={busy || !z.available}
+                onClick={() => {
+                  setArea(z.name);
+                  setError("");
+                }}
               >
-                {n}
+                <span>{String(i + 1).padStart(2, "0")}</span>
+                <div>
+                  <b>{z.name}</b>
+                  <small>
+                    {z.available ? z.available + " passes left" : "Sold out"}
+                  </small>
+                </div>
+                <strong>{money(z.price)}</strong>
               </button>
             ))}
-          </div>
-          <div className="stage">
-            {show.category === "Sports" ? "Pitch" : "Stage"}
-          </div>
-          {rows > 8 && (
-            <select
-              aria-label="Rows"
-              value={block}
-              onChange={(e) => setBlock(+e.target.value)}
+            <p className="text-center mt-4">
+              Approximate layout · Standing room only
+            </p>
+          </section>
+          <section className="summary">
+            <div className="kicker">
+              <Users size={16} /> Standing admission
+            </div>
+            <h3 className="my-3">{zone?.name ?? "Choose a zone"}</h3>
+            <p>
+              Your group enters the same zone. Pick your spot on arrival. The
+              view depends on where you stand and the crowd around you.
+            </p>
+            <div className="quantity">
+              <b>Passes</b>
+              <div className="flex gap-4 items-center">
+                <button
+                  aria-label="Remove pass"
+                  className="round"
+                  disabled={tickets <= 1 || busy}
+                  onClick={() => setTickets(tickets - 1)}
+                >
+                  <Minus />
+                </button>
+                {tickets}
+                <button
+                  aria-label="Add pass"
+                  className="round"
+                  disabled={
+                    busy || !zone || tickets >= Math.min(6, zone.available)
+                  }
+                  onClick={() => setTickets(tickets + 1)}
+                >
+                  <Plus />
+                </button>
+              </div>
+            </div>
+            {zone && (
+              <div className="flex justify-between mb-4">
+                <p>
+                  {tickets} × {money(zone.price)}
+                </p>
+                <b>{money(zone.price * tickets)}</b>
+              </div>
+            )}
+            {zone && tickets > zone.available ? (
+              <p role="alert">
+                Too few passes left for this group. Reduce the quantity or
+                choose another zone.
+              </p>
+            ) : (
+              error && <p role="alert">{error}</p>
+            )}
+            <button
+              className="primary w-full"
+              disabled={
+                busy || !zone || tickets > zone.available || closed(show)
+              }
+              onClick={confirm}
             >
-              {Array.from({ length: Math.ceil(rows / 8) }, (_, i) => (
-                <option key={i} value={i}>
-                  Rows {rowName(i * 8)} –{" "}
-                  {rowName(Math.min(rows - 1, i * 8 + 7))}
-                </option>
-              ))}
-            </select>
-          )}
-          <div className="seatRows">
-            {Array.from({ length: Math.min(8, rows - firstRow) }, (_, i) => {
-              const row = firstRow + i;
-              return (
-                <div className="seatRow" key={row}>
-                  <small>{rowName(row)}</small>
-                  {Array.from({ length: columns }, (_, c) => {
-                    const n = row * columns + c + 1;
-                    return n > show.seats ? (
-                      <span key={n} />
-                    ) : (
-                      <button
-                        key={n}
-                        aria-label={"Seat " + seatLabel(n)}
-                        aria-pressed={seats.includes(n)}
-                        className={
-                          seats.includes(n) && taken.has(n)
-                            ? "lost"
-                            : show.held.includes(n)
-                              ? "onHold"
-                              : ""
-                        }
-                        disabled={busy || (taken.has(n) && !seats.includes(n))}
-                        onMouseEnter={() => setView(n)}
-                        onFocus={() => setView(n)}
-                        onClick={() =>
-                          select(
-                            seats.includes(n)
-                              ? seats.filter((v) => v !== n)
-                              : [...seats, n],
-                          )
-                        }
-                      >
-                        {c + 1}
-                      </button>
-                    );
-                  })}
-                </div>
-              );
-            })}
-          </div>
-          <div className="legend">
-            <span>Available</span>
-            <span>Selected</span>
-            <span className="onHold">Held</span>
-            <span>Booked</span>
-          </div>
-        </section>
-        <section className="summary">
-          <Sightline show={show} seat={view} />
-          <div className="quantity">
-            <div>
-              <b>{money(show.price)}</b> <small>/ ticket</small>
-            </div>
-            <div className="flex gap-4 items-center">
-              <button
-                aria-label="Remove ticket"
-                className="round"
-                disabled={!seats.length || busy}
-                onClick={() => select(seats.slice(0, -1))}
-              >
-                <Minus />
-              </button>
-              {seats.length}
-              <button
-                className="round"
-                aria-label="Add ticket"
-                disabled={
-                  busy || seats.length >= show.available || seats.length >= 6
-                }
-                onClick={() => group(seats.length + 1)}
-              >
-                <Plus />
-              </button>
-            </div>
-          </div>
-          <div className="flex items-center justify-between gap-2 mb-4">
-            <p className="selected">
-              {seats.map(seatLabel).join(", ") || "No seats selected"}
-            </p>
-            <b>{money(seats.length * show.price)}</b>
-          </div>
-          {(stale || error) && (
-            <p role="alert">
-              {stale
-                ? "Part of your group was taken. Nothing was booked."
-                : error}
-            </p>
-          )}
-          {stale && (
-            <button className="link mb-3" onClick={() => group(seats.length)}>
-              Find another group of {seats.length}
+              {busy
+                ? "Holding passes…"
+                : loggedIn
+                  ? "Review & pay"
+                  : "Sign in to book"}
+              <ArrowRight />
             </button>
-          )}
-          {stale && error && <p role="alert">{error}</p>}
-          <button
-            className="primary w-full"
-            disabled={busy || !seats.length || stale || closed(show)}
-            onClick={confirm}
-          >
-            {busy
-              ? "Holding seats…"
-              : loggedIn
-                ? "Review & pay"
-                : "Sign in to book"}
-            <ArrowRight />
-          </button>
-        </section>
-      </div>
+          </section>
+        </div>
+      ) : (
+        <div className="picker">
+          <section className="map">
+            <div className="flex items-center justify-between">
+              <b>Choose seats</b>
+              <small>{seatCount} available</small>
+            </div>
+            <div className="groupRow">
+              <span>
+                <Users size={15} />
+                Sit together
+              </span>
+              {[2, 3, 4, 5, 6].map((n) => (
+                <button
+                  key={n}
+                  disabled={busy}
+                  aria-label={"Find " + n + " together"}
+                  onClick={() => group(n)}
+                >
+                  {n}
+                </button>
+              ))}
+            </div>
+            <div className="stage">
+              {show.category === "Sports" ? "Pitch" : "Stage"}
+            </div>
+            {rows > 8 && (
+              <select
+                aria-label="Rows"
+                value={block}
+                onChange={(e) => setBlock(+e.target.value)}
+              >
+                {Array.from({ length: Math.ceil(rows / 8) }, (_, i) => (
+                  <option key={i} value={i}>
+                    Rows {rowName(i * 8)} –{" "}
+                    {rowName(Math.min(rows - 1, i * 8 + 7))}
+                  </option>
+                ))}
+              </select>
+            )}
+            <div className="seatRows">
+              {Array.from({ length: Math.min(8, rows - firstRow) }, (_, i) => {
+                const row = firstRow + i;
+                return (
+                  <div className="seatRow" key={row}>
+                    <small>{rowName(row)}</small>
+                    {Array.from({ length: columns }, (_, c) => {
+                      const n = row * columns + c + 1;
+                      return n > show.seats ? (
+                        <span key={n} />
+                      ) : (
+                        <button
+                          key={n}
+                          aria-label={"Seat " + seatLabel(n)}
+                          aria-pressed={seats.includes(n)}
+                          className={
+                            seats.includes(n) && taken.has(n)
+                              ? "lost"
+                              : show.held.includes(n)
+                                ? "onHold"
+                                : ""
+                          }
+                          disabled={
+                            busy || (taken.has(n) && !seats.includes(n))
+                          }
+                          onMouseEnter={() => setView(n)}
+                          onFocus={() => setView(n)}
+                          onClick={() =>
+                            select(
+                              seats.includes(n)
+                                ? seats.filter((v) => v !== n)
+                                : [...seats, n],
+                            )
+                          }
+                        >
+                          {c + 1}
+                        </button>
+                      );
+                    })}
+                  </div>
+                );
+              })}
+            </div>
+            <div className="legend">
+              <span>Available</span>
+              <span>Selected</span>
+              <span className="onHold">Held</span>
+              <span>Booked</span>
+            </div>
+          </section>
+          <section className="summary">
+            <Sightline show={show} seat={view} />
+            <div className="quantity">
+              <div>
+                <b>{money(show.price)}</b> <small>/ ticket</small>
+              </div>
+              <div className="flex gap-4 items-center">
+                <button
+                  aria-label="Remove ticket"
+                  className="round"
+                  disabled={!seats.length || busy}
+                  onClick={() => select(seats.slice(0, -1))}
+                >
+                  <Minus />
+                </button>
+                {seats.length}
+                <button
+                  className="round"
+                  aria-label="Add ticket"
+                  disabled={
+                    busy || seats.length >= seatCount || seats.length >= 6
+                  }
+                  onClick={() => group(seats.length + 1)}
+                >
+                  <Plus />
+                </button>
+              </div>
+            </div>
+            <div className="flex items-center justify-between gap-2 mb-4">
+              <p className="selected">
+                {seats.map(seatLabel).join(", ") || "No seats selected"}
+              </p>
+              <b>{money(seats.length * show.price)}</b>
+            </div>
+            {(stale || error) && (
+              <p role="alert">
+                {stale
+                  ? "Part of your group was taken. Nothing was booked."
+                  : error}
+              </p>
+            )}
+            {stale && (
+              <button className="link mb-3" onClick={() => group(seats.length)}>
+                Find another group of {seats.length}
+              </button>
+            )}
+            {stale && error && <p role="alert">{error}</p>}
+            <button
+              className="primary w-full"
+              disabled={busy || !seats.length || stale || closed(show)}
+              onClick={confirm}
+            >
+              {busy
+                ? "Holding seats…"
+                : loggedIn
+                  ? "Review & pay"
+                  : "Sign in to book"}
+              <ArrowRight />
+            </button>
+          </section>
+        </div>
+      )}
     </Modal>
   );
 }

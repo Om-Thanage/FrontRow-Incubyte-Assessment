@@ -7,7 +7,16 @@ import {
   Ticket,
   Users,
 } from "lucide-react";
-import { api, artwork, closed, day, time, money, type Show } from "./model";
+import {
+  api,
+  artwork,
+  closed,
+  day,
+  time,
+  money,
+  priceLabel,
+  type Show,
+} from "./model";
 
 type Review = {
   mine: boolean;
@@ -206,7 +215,7 @@ export function Details({ show, loggedIn, login, back, choose }: Props) {
         <aside>
           <div className="flex justify-between items-center">
             <h3>
-              {money(show.price)} <small>/ ticket</small>
+              {priceLabel(show)} <small>/ ticket</small>
             </h3>
             <p className="flex items-center gap-2">
               <Users size={16} />
@@ -221,9 +230,22 @@ export function Details({ show, loggedIn, login, back, choose }: Props) {
             <Ticket />
             {closed(show) ? "Unavailable" : "Book tickets"}
           </button>
+          {show.zones.length > 0 && (
+            <div className="grid gap-2 mb-4">
+              {!!show.seats && <p>Numbered seats · {money(show.price)}</p>}
+              {show.zones.map((z) => (
+                <p key={z.name}>
+                  {z.name} · Standing ·{" "}
+                  {z.available ? money(z.price) : "Sold out"}
+                </p>
+              ))}
+            </div>
+          )}
           <p>
-            Pick seats together and preview the view in 3D. Your group is held
-            for two minutes at checkout.
+            {!!show.seats && "Pick seats together and preview the view in 3D. "}
+            {!!show.zones.length &&
+              "Standing passes give access to a zone. Choose your spot on arrival. "}
+            Your group is held for two minutes at checkout.
           </p>
         </aside>
       </div>

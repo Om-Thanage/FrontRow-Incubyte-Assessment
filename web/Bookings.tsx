@@ -5,7 +5,7 @@ import {
   day,
   time,
   money,
-  seatLabel,
+  ticketLabel,
   api,
 } from "./model";
 import { Modal } from "./controls";
@@ -59,7 +59,7 @@ export function Bookings({
             <h3>{b.name}</h3>
             <p>{b.venue}</p>
             <b className="block mt-3">
-              {b.seats.map(seatLabel).join(", ")} · {money(b.total)}
+              {ticketLabel(b)} · {money(b.total)}
             </b>
             <small>
               Booking #{b.id.slice(0, 8).toUpperCase()} · {day(b.bookedAt)}
@@ -93,7 +93,7 @@ export function Bookings({
       {selected && (
         <Modal title="Cancel booking?" close={() => setSelected(undefined)}>
           <p className="my-5">
-            This will release {selected.seats.map(seatLabel).join(", ")} for{" "}
+            This will release {ticketLabel(selected)} for{" "}
             {selected.name}.
             {selected.total > 0 &&
               " The simulated refund will be credited in 3–4 business days."}

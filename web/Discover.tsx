@@ -22,7 +22,8 @@ import {
   day,
   time,
   localDate,
-  money,
+  priceLabel,
+  prices,
   type Show,
 } from "./model";
 import { Modal } from "./controls";
@@ -41,8 +42,11 @@ function filterDatePrice(e: Show, f: Filters) {
   return (
     (!f.from || date >= f.from) &&
     (!f.to || date <= f.to) &&
-    (!f.min || e.price >= Number(f.min)) &&
-    (!f.max || e.price <= Number(f.max))
+    prices(e).some(
+      (value) =>
+        (!f.min || value >= Number(f.min)) &&
+        (!f.max || value <= Number(f.max)),
+    )
   );
 }
 type Props = {
@@ -113,7 +117,7 @@ export function Discover({ shows, search, clear, choose, details }: Props) {
                 {closed(hero) ? "Unavailable" : "Book tickets"}
               </button>
               <b className="heroPrice">
-                {money(hero.price)} <small>/ ticket</small>
+                {priceLabel(hero)} <small>/ ticket</small>
               </b>
               <button className="infoLink" onClick={() => details(hero)}>
                 Show details <ArrowUpRight />
@@ -191,7 +195,10 @@ export function Discover({ shows, search, clear, choose, details }: Props) {
               onClick={() => details(e)}
               style={artwork(e.art)}
             >
-              <span className="badge">{e.category}</span>
+              <span className="badge">
+                {e.category}
+                {e.zones.length ? " · Standing" : ""}
+              </span>
               {e.available < 15 && (
                 <span className="badge remaining">
                   {e.available ? e.available + " left" : "Sold out"}
@@ -214,7 +221,7 @@ export function Discover({ shows, search, clear, choose, details }: Props) {
               </p>
               <div className="flex justify-between items-center border-t border-white/10 pt-4 mt-4">
                 <b>
-                  {money(e.price)} <small>/ ticket</small>
+                  {priceLabel(e)} <small>/ ticket</small>
                 </b>
                 <button
                   className="book"

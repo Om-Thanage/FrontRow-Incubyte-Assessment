@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import {
   api,
-  seatLabel,
+  ticketLabel,
   type Show,
   type Session,
   type Booking,
@@ -261,7 +261,7 @@ function App() {
             <Check />
             <h3>{receipt.name}</h3>
             <p>
-              {receipt.seats.map(seatLabel).join(", ")} · {money(receipt.total)}
+              {ticketLabel(receipt)} · {money(receipt.total)}
             </p>
             <button className="primary" onClick={() => navigate("bookings")}>
               View my bookings

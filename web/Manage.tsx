@@ -1,7 +1,18 @@
 import { useState } from "react";
 import { Plus, Pencil, Trash2, Armchair } from "lucide-react";
 import { Modal } from "./controls";
-import { api, artwork, day, localDate, money, type Show } from "./model";
+import {
+  api,
+  artwork,
+  day,
+  localDate,
+  money,
+  priceLabel,
+  heldCount,
+  capacity,
+  type Show,
+  type Zone,
+} from "./model";
 
 type Action = "New event" | "Edit event" | "Add seats" | "Delete event";
 export function Manage({
@@ -14,8 +25,14 @@ export function Manage({
   const [editing, setEditing] = useState<{ action: Action; show?: Show }>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [numbered, setNumbered] = useState(true);
+  const [zones, setZones] = useState<{ key: string; zone?: Zone }[]>([]);
   function open(action: Action, show?: Show) {
     setEditing({ action, show });
+    setNumbered(!show || !!show.seats || !show.zones.length);
+    setZones(
+      show?.zones.map((zone) => ({ key: crypto.randomUUID(), zone })) ?? [],
+    );
     setError("");
   }
   const { action, show } = editing ?? {};
@@ -26,18 +43,33 @@ export function Manage({
       if (action === "Delete event") await api(path, undefined, "DELETE");
       else if (action === "Add seats")
         await api(path + "/add-seats", { seats: Number(form.get("seats")) });
-      else
+      else {
+        const entries = zones.map(({ key }) => {
+          const read = (field: string) => {
+            const name = key + field;
+            const value = form.get(name);
+            form.delete(name);
+            return value;
+          };
+          return {
+            name: read("name"),
+            capacity: Number(read("capacity")),
+            price: Number(read("price")),
+          };
+        });
         await api(
           path,
           {
             ...Object.fromEntries(form),
-            price: Number(form.get("price")),
+            zones: entries,
+            price: numbered ? Number(form.get("price")) : (show?.price ?? 0),
             art: Number(form.get("art")),
             date: form.get("date") + ":00+05:30",
             ...(!show ? { seats: Number(form.get("seats")) } : {}),
           },
           show ? "PUT" : "POST",
         );
+      }
       setEditing(undefined);
       refresh();
     } catch (err) {
@@ -60,9 +92,12 @@ export function Manage({
           ["Upcoming shows", shows.length],
           [
             "Tickets booked",
-            shows.reduce((n, e) => n + e.taken.length - e.held.length, 0),
+            shows.reduce(
+              (n, e) => n + capacity(e) - e.available - heldCount(e),
+              0,
+            ),
           ],
-          ["In checkout", shows.reduce((n, e) => n + e.held.length, 0)],
+          ["In checkout", shows.reduce((n, e) => n + heldCount(e), 0)],
           ["Available", shows.reduce((n, e) => n + e.available, 0)],
         ].map(([label, count]) => (
           <div key={label}>
@@ -77,9 +112,15 @@ export function Manage({
           <div className="flex-1 min-w-0">
             <h3>{e.name}</h3>
             <p>
-              {e.code} · {day(e.date)} · {money(e.price)} · {e.available}/
-              {e.seats} left
+              {e.code} · {day(e.date)} · {priceLabel(e)} · {e.available}/
+              {capacity(e)} left
             </p>
+            {e.zones.map((z) => (
+              <p key={z.name}>
+                {z.name} · {money(z.price)} · {z.available}/{z.capacity}{" "}
+                standing left
+              </p>
+            ))}
           </div>
           <div className="flex flex-wrap gap-2">
             <button className="chip" onClick={() => open("Add seats", e)}>
@@ -167,17 +208,38 @@ export function Manage({
                         defaultValue={show && localDate(show.date)}
                       />
                     </label>
-                    <label>
-                      Price (₹)
-                      <input
-                        name="price"
-                        type="number"
-                        required
-                        min="0"
-                        step=".01"
-                        defaultValue={show?.price}
-                      />
-                    </label>
+                    {!show && (
+                      <label className="col-span-2">
+                        Admission
+                        <select
+                          value={numbered ? "numbered" : "standing"}
+                          onChange={(e) => {
+                            const next = e.target.value === "numbered";
+                            setNumbered(next);
+                            if (!next && !zones.length)
+                              setZones([{ key: crypto.randomUUID() }]);
+                          }}
+                        >
+                          <option value="numbered">
+                            Numbered seats with optional standing
+                          </option>
+                          <option value="standing">Standing only</option>
+                        </select>
+                      </label>
+                    )}
+                    {numbered && (
+                      <label>
+                        Seat price (₹)
+                        <input
+                          name="price"
+                          type="number"
+                          required
+                          min="0"
+                          step=".01"
+                          defaultValue={show?.price}
+                        />
+                      </label>
+                    )}
                     <label>
                       Artwork
                       <select name="art" defaultValue={show?.art ?? 4}>
@@ -198,17 +260,110 @@ export function Manage({
                     </label>
                   </>
                 )}
-                {action !== "Edit event" && (
-                  <label className="col-span-2">
-                    {show ? "Additional seats" : "Capacity"}
-                    <input
-                      required
-                      type="number"
-                      name="seats"
-                      min={show ? 1 : 0}
-                      max={10000 - (show?.seats ?? 0)}
-                    />
-                  </label>
+                {action !== "Edit event" &&
+                  (numbered || action === "Add seats") && (
+                    <label className="col-span-2">
+                      {show ? "Additional seats" : "Capacity (numbered seats)"}
+                      <input
+                        required
+                        type="number"
+                        name="seats"
+                        min={show ? 1 : 0}
+                        max={10000 - (show?.seats ?? 0)}
+                      />
+                    </label>
+                  )}
+                {action !== "Add seats" && (
+                  <section className="col-span-2 grid gap-3">
+                    <b>Standing zones</b>
+                    <small>
+                      List areas from the stage outwards. Each pass gives access
+                      anywhere in its zone.
+                    </small>
+                    {zones.map(({ key, zone }, i) => {
+                      const locked = !!zone && zone.available < zone.capacity;
+                      const removable =
+                        !zones
+                          .slice(i)
+                          .some(
+                            ({ zone: z }) => z && z.available < z.capacity,
+                          ) &&
+                        (numbered || zones.length > 1);
+                      return (
+                        <fieldset key={key} className="zoneEdit">
+                          <div className="flex items-center justify-between col-span-2">
+                            <b>Zone {i + 1}</b>
+                            {removable && (
+                              <button
+                                className="link"
+                                type="button"
+                                onClick={() =>
+                                  setZones(zones.filter((z) => z.key !== key))
+                                }
+                              >
+                                Remove
+                              </button>
+                            )}
+                          </div>
+                          <label className="col-span-2">
+                            Zone name
+                            <input
+                              required
+                              maxLength={48}
+                              name={key + "name"}
+                              readOnly={locked}
+                              defaultValue={zone?.name}
+                              placeholder={
+                                i === 0 ? "Fan pit" : "General floor"
+                              }
+                            />
+                          </label>
+                          <label>
+                            Passes
+                            <input
+                              required
+                              name={key + "capacity"}
+                              type="number"
+                              min={locked ? zone.capacity : 1}
+                              max={10000}
+                              defaultValue={zone?.capacity}
+                            />
+                          </label>
+                          <label>
+                            Pass price (₹)
+                            <input
+                              required
+                              name={key + "price"}
+                              type="number"
+                              min="0"
+                              max="99999999"
+                              step=".01"
+                              readOnly={locked}
+                              defaultValue={zone?.price}
+                            />
+                          </label>
+                          {locked && (
+                            <small className="col-span-2">
+                              Tickets are booked or held. You can increase
+                              capacity.
+                            </small>
+                          )}
+                        </fieldset>
+                      );
+                    })}
+                    {zones.length < 8 && (
+                      <button
+                        className="chip"
+                        type="button"
+                        onClick={() =>
+                          setZones([...zones, { key: crypto.randomUUID() }])
+                        }
+                      >
+                        <Plus />
+                        Add standing zone
+                      </button>
+                    )}
+                  </section>
                 )}
               </>
             )}

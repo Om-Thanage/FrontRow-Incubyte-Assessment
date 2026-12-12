@@ -510,6 +510,72 @@ select {
   gap: 8px;
   margin-top: 14px;
 }
+.zoneEdit {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  padding: 16px;
+  background: #ffffff05;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  min-width: 0;
+}
+.zoneEdit b {
+  color: var(--lime);
+}
+.floor .stage {
+  margin: 0 auto 16px;
+}
+.floor .summary {
+  padding: 18px 0;
+  overflow-wrap: anywhere;
+}
+.zoneBand {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  width: 100%;
+  border: 1px solid #ffffff28;
+  border-radius: 12px;
+  margin: 8px auto;
+  text-align: left;
+  padding: 16px;
+  gap: 14px;
+  background:
+    linear-gradient(110deg, #25252e 45%, transparent),
+    radial-gradient(#ffffff15 1px, transparent 1px) 0 0/6px 6px,
+    #22232a;
+  overflow-wrap: anywhere;
+}
+.zoneBand span {
+  color: var(--muted);
+  font-size: 13px;
+}
+.zoneBand small {
+  display: block;
+}
+.zoneBand:hover:enabled {
+  border-color: var(--lime);
+}
+.zoneBand[aria-pressed="true"],
+.chip.admission[aria-pressed="true"] {
+  border-color: var(--lime);
+  color: var(--lime);
+  background: #d0ff4a12;
+}
+@media (max-width: 560px) {
+  .zoneBand {
+    padding: 12px;
+    gap: 8px;
+    font-size: 14px;
+  }
+  .floor .summary {
+    padding: 0;
+  }
+  .chip.admission {
+    font-size: 13px;
+    padding: 8px;
+  }
+}
 .seatRow {
   display: grid;
   grid-template-columns: 1fr repeat(3, 1fr) 0.35fr repeat(6, 1fr) 0.35fr repeat(
