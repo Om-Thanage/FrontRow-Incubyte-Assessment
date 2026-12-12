@@ -10,13 +10,16 @@ export const credentials = {
 };
 export const admin = { email: "staff@example.test", password: "admin-test-pw" };
 
-export async function fixture(t: TestContext) {
+export async function fixture(
+  t: TestContext,
+  cache?: Parameters<typeof createApp>[3],
+) {
   const schema = "test_" + randomBytes(8).toString("hex");
   const db = database(process.env.DATABASE_URL!, schema);
   await db.query("CREATE SCHEMA " + schema);
   await migrate(db);
   let time = Date.parse("2030-02-01T00:00:00Z");
-  const app = await createApp(db, () => time, admin);
+  const app = await createApp(db, () => time, admin, cache);
   const server = app.listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(async () => {
@@ -43,7 +46,11 @@ export async function fixture(t: TestContext) {
       },
       body: JSON.stringify(body),
     });
-    return { status: response.status, data: await response.json() };
+    return {
+      status: response.status,
+      data: await response.json(),
+      cache: response.headers.get("X-Catalog-Cache"),
+    };
   }
   return {
     request,
