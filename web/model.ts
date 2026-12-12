@@ -9,6 +9,9 @@ export type Show = {
   art: number;
   seats: number;
   taken: number[];
+  held: number[];
+  performers: string;
+  description: string;
   available: number;
 };
 export type Booking = Pick<
@@ -20,7 +23,17 @@ export type Booking = Pick<
   seats: number[];
   status: "confirmed" | "cancelled";
   bookedAt: string;
+  payment: string | null;
+  refundFrom: string | null;
+  refundBy: string | null;
 };
+export class ApiError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
 export type Session = { user: { email: string; role: string }; token: string };
 export const money = (value: number) =>
   "₹" + value.toLocaleString("en-IN", { maximumFractionDigits: 2 });
@@ -62,12 +75,25 @@ export async function api<T>(
       ...(session ? { Authorization: "Bearer " + session.token } : {}),
       ...(key ? { "Idempotency-Key": key } : {}),
     },
+  }).catch(() => {
+    throw new ApiError(
+      0,
+      "Connection lost. Check My bookings before trying again.",
+    );
   });
-  const result = await response.json();
+  const result = await response.json().catch(() => {
+    throw new ApiError(
+      response.status,
+      "Service unavailable. Please try again shortly.",
+    );
+  });
   if (!response.ok) {
     if (response.status === 401 && session)
       window.dispatchEvent(new Event("expired"));
-    throw Error(result.error || "Could not complete this request");
+    throw new ApiError(
+      response.status,
+      result.error || "Could not complete this request",
+    );
   }
   return result;
 }

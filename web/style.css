@@ -582,102 +582,6 @@ select {
   max-height: 65px;
   overflow: auto;
 }
-.scene {
-  height: 205px;
-  --lens: 216px;
-  perspective: var(--lens);
-  perspective-origin: 50% 50%;
-  overflow: hidden;
-  border-radius: 14px;
-  background: radial-gradient(ellipse at center, #693545, #0c0910 80%);
-  position: relative;
-}
-.scene:after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  box-shadow: inset 0 0 40px #0008;
-  pointer-events: none;
-}
-.world,
-.world > * {
-  position: absolute;
-  transform-style: preserve-3d;
-}
-.world {
-  left: 50%;
-  top: 50%;
-  width: 0;
-  height: 0;
-}
-.screen {
-  width: 366px;
-  height: 156px;
-  top: -204px;
-  left: -183px;
-  border: 4px solid #1a1922;
-  box-shadow: 0 0 50px #ff4a5399;
-}
-.stageFloor {
-  width: 490px;
-  height: 125px;
-  left: -245px;
-  top: -110px;
-  background: #262131;
-  transform: translateZ(35px) rotateX(90deg);
-  box-shadow: 0 15px #050507;
-}
-.lamps {
-  width: 380px;
-  left: -190px;
-  top: -218px;
-  display: flex;
-  justify-content: space-between;
-}
-.lamps i {
-  width: 9px;
-  height: 10px;
-  background: white;
-  box-shadow: 0 0 16px 4px #ffd5a8;
-  border-radius: 50%;
-}
-.stack {
-  width: 22px;
-  height: 135px;
-  top: -190px;
-  background: repeating-linear-gradient(#100f15 0 20px, #35343d 20px 22px);
-}
-.chair {
-  width: 24px;
-  height: 32px;
-  border-radius: 6px 6px 0 0;
-  background: linear-gradient(#342a3b, #0c0a10);
-  border-top: 2px solid #735263;
-  box-shadow: 0 0 0 2px #09090c;
-}
-.stadium {
-  background: linear-gradient(#122e4d, #80a9b8 49%, #264538 50%, #101a16);
-}
-.field {
-  width: 2200px;
-  height: 1750px;
-  background: repeating-linear-gradient(
-    90deg,
-    #51893a 0 88px,
-    #5e9748 88px 176px
-  );
-  border-radius: 50%;
-  border: 10px solid white;
-  transform: translate(-50%, -50%) rotateX(90deg);
-  display: grid;
-  place-items: center;
-}
-.field i {
-  width: 140px;
-  height: 800px;
-  background: #d5be85;
-  border: 5px solid white;
-}
 .angles {
   font-size: 13px;
   margin: 13px 0 6px;
@@ -929,10 +833,7 @@ select {
     padding: 6px;
     font-size: 10px;
   }
-  .scene {
-    --lens: 171px;
-    height: 160px;
-  }
+
   .summary small {
     font-size: 11px;
   }

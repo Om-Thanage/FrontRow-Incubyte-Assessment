@@ -22,8 +22,10 @@ import { Discover } from "./Discover";
 import { Auth, Modal } from "./controls";
 import { SeatPicker } from "./SeatPicker";
 import { Manage } from "./Manage";
+import { Details } from "./Details";
 import { Bookings } from "./Bookings";
 import "./style.css";
+import "./experience.css";
 
 function App() {
   const [session, setSession] = useState<Session | null>(() =>
@@ -82,7 +84,10 @@ function App() {
   useEffect(() => {
     let active = true;
     Promise.all([
-      api<Show[]>(session ? "/events" : "/preview"),
+      api<Show[]>(
+        (session ? "/events" : "/preview") +
+          (selected || revision || page === "manage" ? "?fresh=1" : ""),
+      ),
       session && page === "bookings" ? api<Booking[]>("/bookings/me") : null,
     ])
       .then(([data, tickets]) => {
@@ -107,6 +112,9 @@ function App() {
   }, [revision, session, page, selected]);
   const bookings = page === "bookings" && session;
   const manage = page === "manage" && admin;
+  const detail = page.startsWith("event/")
+    ? shows.find((s) => s.id === page.split("/")[1])
+    : null;
   return (
     <>
       <header>
@@ -196,6 +204,14 @@ function App() {
         )}
         {loading ? (
           <div className="empty">Loading events…</div>
+        ) : detail ? (
+          <Details
+            show={detail}
+            loggedIn={!!session}
+            login={() => setAuth(true)}
+            back={() => navigate("discover")}
+            choose={() => setSelected(detail.id)}
+          />
         ) : manage ? (
           <Manage shows={shows} refresh={refresh} />
         ) : bookings ? (
@@ -210,6 +226,7 @@ function App() {
             search={search}
             clear={() => setSearch("")}
             choose={(s) => setSelected(s.id)}
+            details={(s) => navigate("event/" + s.id)}
           />
         )}
       </main>

@@ -64,6 +64,13 @@ export function Bookings({
             <small>
               Booking #{b.id.slice(0, 8).toUpperCase()} · {day(b.bookedAt)}
             </small>
+            {b.payment && <p>{b.payment} · Simulated payment</p>}
+            {b.refundFrom && b.refundBy && (
+              <p className="refund">
+                Simulated refund of {money(b.total)} · {day(b.refundFrom)} –{" "}
+                {day(b.refundBy)} (3–4 business days)
+              </p>
+            )}
           </div>
           <div className="grid gap-4 justify-items-center">
             <span className={b.status === "confirmed" ? "link" : "opacity-60"}>
@@ -88,6 +95,8 @@ export function Bookings({
           <p className="my-5">
             This will release {selected.seats.map(seatLabel).join(", ")} for{" "}
             {selected.name}.
+            {selected.total > 0 &&
+              " The simulated refund will be credited in 3–4 business days."}
           </p>
           {error && <p role="alert">{error}</p>}
           <div className="flex gap-3">

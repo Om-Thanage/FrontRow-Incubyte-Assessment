@@ -1,8 +1,7 @@
 import { useState, useEffect } from "react";
-import { Eye, Minus, Plus, ArrowRight, Check } from "lucide-react";
+import { Minus, Plus, ArrowRight, Users } from "lucide-react";
 import {
   api,
-  artwork,
   columns,
   day,
   seatLabel,
@@ -15,92 +14,9 @@ import {
 } from "./model";
 import { Modal } from "./controls";
 
-function position(n: number) {
-  const row = Math.floor((n - 1) / columns);
-  const col = (n - 1) % columns;
-  return {
-    x: (col - 5.5) * 0.76 + (col < 3 ? -0.9 : col > 8 ? 0.9 : 0),
-    z: 8 + row * 1.1,
-    y: 1.2 + row * 0.24,
-  };
-}
-
-// One metre is 40 scene pixels. The camera turns towards the centre of the stage.
-export function Sightline({ show, seat }: { show: Show; seat: number }) {
-  const { x, y, z } = position(seat);
-  const field = show.category === "Sports";
-  const depth = field ? z + 23 : z;
-  const yaw = Math.atan2(x, depth);
-  const eye = field ? y + 7 : y;
-  const offset = eye - (field ? 0 : 2);
-  const pitch = Math.atan2(offset, Math.hypot(depth, x));
-  const distance = Math.hypot(depth, x, offset);
-  // CSS places the viewer one perspective length in front of the projection plane.
-  const camera = `translateZ(var(--lens)) rotateX(${-pitch}rad) rotateY(${-yaw}rad)
-    translate3d(${-40 * x}px,${40 * eye}px,${-40 * depth}px)`;
-  const row = Math.floor((seat - 1) / columns);
-  return (
-    <div data-testid="sightline">
-      <div className="flex items-center justify-between mb-3">
-        <b className="flex items-center gap-2">
-          <Eye size={19} />
-          View from {seatLabel(seat)}
-        </b>
-        <small>Simulation</small>
-      </div>
-      <div className={"scene " + (field ? "stadium" : "")}>
-        <div className="world" style={{ transform: camera }}>
-          {field ? (
-            <div className="field">
-              <i />
-            </div>
-          ) : (
-            <>
-              <div className="stageFloor" />
-              <div className="screen" style={artwork(show.art)} />
-              <div className="lamps">
-                {Array.from({ length: 9 }, (_, i) => (
-                  <i key={i} />
-                ))}
-              </div>
-              {[-1, 1].map((side) => (
-                <div
-                  key={side}
-                  className="stack"
-                  style={{ left: side * 195 - 11 }}
-                />
-              ))}
-            </>
-          )}
-          {Array.from({ length: Math.min(8, row) * columns }, (_, i) => {
-            const n =
-              (row - 1 - Math.floor(i / columns)) * columns + (i % columns) + 1;
-            const p = position(n);
-            return (
-              <i
-                key={n}
-                className="chair"
-                style={{
-                  transform: `translate3d(${p.x * 40 - 12}px,${-(p.y + (field ? 7 : 0)) * 40 + 10}px,${(p.z + (field ? 23 : 0)) * 40}px)`,
-                }}
-              />
-            );
-          })}
-        </div>
-      </div>
-      <div className="angles">
-        <span>
-          <b>{distance.toFixed(1)} m</b> to {field ? "pitch" : "stage"}
-        </span>
-        <span>
-          <b>{Math.round((Math.abs(yaw) * 180) / Math.PI)}°</b>{" "}
-          {x < 0 ? "left" : "right"} of centre
-        </span>
-      </div>
-      <small>Estimated from a sample layout. Actual sightlines may vary.</small>
-    </div>
-  );
-}
+import { Sightline } from "./Sightline";
+import { Checkout, type Hold } from "./Checkout";
+import { together } from "./layout";
 
 type Props = {
   show: Show;
@@ -122,7 +38,7 @@ export function SeatPicker({
   const [view, setView] = useState(
     show.taken.includes(6) ? 1 : Math.min(6, show.seats),
   );
-  const [key, setKey] = useState(() => crypto.randomUUID());
+  const [hold, setHold] = useState<Hold>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const taken = new Set(show.taken);
@@ -131,39 +47,39 @@ export function SeatPicker({
   const firstRow = block * 8;
   const stale = seats.some((n) => taken.has(n));
   useEffect(() => {
-    const timer = setInterval(refresh, 10000);
+    if (hold) return;
+    const timer = setInterval(refresh, 6500);
     return () => clearInterval(timer);
-  }, [refresh]);
+  }, [refresh, hold]);
   function select(next: number[]) {
     setSeats(next);
-    setKey(crypto.randomUUID());
+
     setError("");
     if (next.length) setView(next.at(-1)!);
   }
-  function add() {
-    const options = Array.from({ length: show.seats }, (_, i) => i + 1).filter(
-      (n) => !taken.has(n) && !seats.includes(n),
-    );
-    const anchor = seats.at(-1) ?? view;
-    const nearest = options.sort(
-      (a, b) => Math.abs(a - anchor) - Math.abs(b - anchor),
-    )[0];
-    if (nearest) {
-      select([...seats, nearest]);
-      setBlock(Math.floor((nearest - 1) / (8 * columns)));
+  function group(size: number) {
+    const result = together(show.seats, taken, size, seats[0] ?? view);
+    if (!result.length) {
+      setError(
+        "No uninterrupted block of " +
+          size +
+          " is free. Pick separate seats manually or try a smaller group.",
+      );
+      return;
     }
+    select(result);
+    setBlock(Math.floor((result[0] - 1) / (8 * columns)));
   }
   async function confirm() {
     if (!loggedIn) return login();
     setBusy(true);
     try {
-      done(
-        await api<Booking>(
-          "/events/" + show.id + "/book",
-          { tickets: seats.length, seats, expectedPrice: show.price },
-          "POST",
-          key,
-        ),
+      setHold(
+        await api<Hold>("/events/" + show.id + "/holds", {
+          tickets: seats.length,
+          seats,
+          expectedPrice: show.price,
+        }),
       );
     } catch (err) {
       setError((err as Error).message);
@@ -172,6 +88,27 @@ export function SeatPicker({
       setBusy(false);
     }
   }
+  async function release(message?: string) {
+    if (!hold || busy) return;
+    setBusy(true);
+    try {
+      await api(
+        "/events/" + show.id + "/holds/" + hold.id,
+        undefined,
+        "DELETE",
+      );
+    } catch {
+      message =
+        "Release could not be verified. The hold expires automatically after two minutes.";
+    } finally {
+      setHold(undefined);
+      setBusy(false);
+      setError(message ?? "");
+      refresh();
+    }
+  }
+  if (hold)
+    return <Checkout show={show} hold={hold} back={release} done={done} />;
   return (
     <Modal
       title={show.name}
@@ -188,6 +125,22 @@ export function SeatPicker({
           <div className="flex items-center justify-between">
             <b>Choose seats</b>
             <small>{show.available} available</small>
+          </div>
+          <div className="groupRow">
+            <span>
+              <Users size={15} />
+              Sit together
+            </span>
+            {[2, 3, 4, 5, 6].map((n) => (
+              <button
+                key={n}
+                disabled={busy}
+                aria-label={"Find " + n + " together"}
+                onClick={() => group(n)}
+              >
+                {n}
+              </button>
+            ))}
           </div>
           <div className="stage">
             {show.category === "Sports" ? "Pitch" : "Stage"}
@@ -221,6 +174,13 @@ export function SeatPicker({
                         key={n}
                         aria-label={"Seat " + seatLabel(n)}
                         aria-pressed={seats.includes(n)}
+                        className={
+                          seats.includes(n) && taken.has(n)
+                            ? "lost"
+                            : show.held.includes(n)
+                              ? "onHold"
+                              : ""
+                        }
                         disabled={busy || (taken.has(n) && !seats.includes(n))}
                         onMouseEnter={() => setView(n)}
                         onFocus={() => setView(n)}
@@ -243,6 +203,7 @@ export function SeatPicker({
           <div className="legend">
             <span>Available</span>
             <span>Selected</span>
+            <span className="onHold">Held</span>
             <span>Booked</span>
           </div>
         </section>
@@ -265,8 +226,10 @@ export function SeatPicker({
               <button
                 className="round"
                 aria-label="Add ticket"
-                disabled={busy || seats.length >= show.available}
-                onClick={add}
+                disabled={
+                  busy || seats.length >= show.available || seats.length >= 6
+                }
+                onClick={() => group(seats.length + 1)}
               >
                 <Plus />
               </button>
@@ -281,21 +244,27 @@ export function SeatPicker({
           {(stale || error) && (
             <p role="alert">
               {stale
-                ? "A selected seat was just taken. Remove it and choose another."
+                ? "Part of your group was taken. Nothing was booked."
                 : error}
             </p>
           )}
+          {stale && (
+            <button className="link mb-3" onClick={() => group(seats.length)}>
+              Find another group of {seats.length}
+            </button>
+          )}
+          {stale && error && <p role="alert">{error}</p>}
           <button
             className="primary w-full"
             disabled={busy || !seats.length || stale || closed(show)}
             onClick={confirm}
           >
             {busy
-              ? "Booking…"
+              ? "Holding seats…"
               : loggedIn
-                ? "Confirm booking"
+                ? "Review & pay"
                 : "Sign in to book"}
-            {loggedIn ? <Check /> : <ArrowRight />}
+            <ArrowRight />
           </button>
         </section>
       </div>

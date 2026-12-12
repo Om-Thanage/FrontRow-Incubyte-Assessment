@@ -55,6 +55,22 @@ export function Manage({
           New event
         </button>
       </div>
+      <section className="metrics">
+        {[
+          ["Upcoming shows", shows.length],
+          [
+            "Tickets booked",
+            shows.reduce((n, e) => n + e.taken.length - e.held.length, 0),
+          ],
+          ["In checkout", shows.reduce((n, e) => n + e.held.length, 0)],
+          ["Available", shows.reduce((n, e) => n + e.available, 0)],
+        ].map(([label, count]) => (
+          <div key={label}>
+            <small>{label}</small>
+            <strong>{count}</strong>
+          </div>
+        ))}
+      </section>
       {shows.map((e) => (
         <article key={e.id} className="entry">
           <div className="thumbnail" style={artwork(e.art)} />
@@ -123,6 +139,23 @@ export function Manage({
                     <label className="col-span-2">
                       Venue
                       <input required name="venue" defaultValue={show?.venue} />
+                    </label>
+                    <label className="col-span-2">
+                      Performers or teams
+                      <input
+                        name="performers"
+                        maxLength={350}
+                        placeholder="Names separated by commas"
+                        defaultValue={show?.performers}
+                      />
+                    </label>
+                    <label className="col-span-2">
+                      About the show
+                      <textarea
+                        name="description"
+                        maxLength={1800}
+                        defaultValue={show?.description}
+                      />
                     </label>
                     <label className="col-span-2">
                       Date and time (IST)

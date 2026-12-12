@@ -50,8 +50,9 @@ type Props = {
   search: string;
   clear: () => void;
   choose: (show: Show) => void;
+  details: (show: Show) => void;
 };
-export function Discover({ shows, search, clear, choose }: Props) {
+export function Discover({ shows, search, clear, choose, details }: Props) {
   const [slide, setSlide] = useState(0);
   const [category, setCategory] = useState("");
   const [filters, setFilters] = useState(defaults);
@@ -68,7 +69,7 @@ export function Discover({ shows, search, clear, choose }: Props) {
     (e) =>
       (!category || category === e.category) &&
       filterDatePrice(e, filters) &&
-      [e.name, e.venue, e.category]
+      [e.name, e.venue, e.category, e.performers]
         .join(" ")
         .toLowerCase()
         .includes(search.trim().toLowerCase()),
@@ -114,6 +115,9 @@ export function Discover({ shows, search, clear, choose }: Props) {
               <b className="heroPrice">
                 {money(hero.price)} <small>/ ticket</small>
               </b>
+              <button className="infoLink" onClick={() => details(hero)}>
+                Show details <ArrowUpRight />
+              </button>
             </div>
           </div>
           {featured.length > 1 && (
@@ -183,9 +187,8 @@ export function Discover({ shows, search, clear, choose }: Props) {
           <article className="event" key={e.id}>
             <button
               aria-label={"View " + e.name}
-              disabled={closed(e)}
               className="photo"
-              onClick={() => choose(e)}
+              onClick={() => details(e)}
               style={artwork(e.art)}
             >
               <span className="badge">{e.category}</span>
@@ -199,7 +202,12 @@ export function Discover({ shows, search, clear, choose }: Props) {
               <div className="date">
                 {day(e.date)} · {time(e.date)}
               </div>
-              <h3>{e.name}</h3>
+              <h3>
+                <button onClick={() => details(e)}>
+                  {e.name}
+                  <ArrowUpRight size={16} />
+                </button>
+              </h3>
               <p className="flex gap-1 items-center">
                 <MapPin size={15} />
                 {e.venue}

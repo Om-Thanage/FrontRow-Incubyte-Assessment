@@ -1,0 +1,428 @@
+.viewport {
+  height: 225px;
+  border-radius: 14px;
+  position: relative;
+  overflow: hidden;
+  background: #141324;
+  isolation: isolate;
+}
+.viewport.expanded,
+.viewport:fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  width: 100vw;
+  height: 100dvh;
+  border-radius: 0;
+}
+dialog:has(.expanded) {
+  max-height: 100dvh;
+  max-width: 100vw;
+  overflow: visible;
+}
+.viewport canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  cursor: grab;
+  touch-action: none;
+}
+.viewport canvas:active {
+  cursor: grabbing;
+}
+.viewport button {
+  color: white;
+  background: #10131ae0;
+  border-color: #ffffff3d;
+  backdrop-filter: blur(14px);
+  font-size: 12px;
+}
+.viewport button:hover {
+  background: #242837;
+}
+.viewport .round {
+  width: 34px;
+  height: 34px;
+}
+.viewport .chip {
+  padding: 7px 13px;
+}
+.viewport .expand {
+  position: absolute;
+  right: 12px;
+  top: 12px;
+}
+.viewControls {
+  display: flex;
+  gap: 8px;
+  position: absolute;
+  bottom: 11px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+.viewCaption {
+  position: absolute;
+  top: 0;
+  left: 0;
+  padding: 25px 65px 60px 25px;
+  background: linear-gradient(#050619db, transparent);
+  width: 100%;
+  pointer-events: none;
+}
+.viewCaption b {
+  font-size: 21px;
+}
+.viewCaption p {
+  color: #eee;
+  margin-top: 5px;
+}
+.expanded .viewControls {
+  bottom: max(30px, env(safe-area-inset-bottom));
+}
+.expanded .round {
+  width: 44px;
+  height: 44px;
+}
+.expanded .expand {
+  right: 22px;
+  top: 22px;
+}
+.expanded .chip {
+  font-size: 15px;
+  padding: 8px 18px;
+}
+.loadingScene {
+  position: absolute;
+  inset: 30% 10%;
+  text-align: center;
+  color: #ccc;
+}
+.groupRow,
+.groupRow span,
+.artists,
+.artists span,
+.payMethods,
+.checkoutTicket span,
+.issueToggle {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.groupRow {
+  margin: 19px 0 0;
+  color: #ccc;
+  font-size: 14px;
+}
+.groupRow span {
+  margin-right: auto;
+}
+.groupRow button {
+  border: 1px solid #ffffff35;
+  border-radius: 9px;
+  width: 34px;
+  height: 32px;
+}
+.groupRow button:hover {
+  color: var(--lime);
+  border-color: var(--lime);
+}
+.seatRow .lost[aria-pressed="true"] {
+  background: #ff937e;
+}
+.legend .onHold:before,
+.seatRow button.onHold:disabled {
+  background: #a67531;
+  color: white;
+}
+.back {
+  color: #bfc1cb;
+  font-size: 14px;
+}
+.back:hover,
+.infoLink:hover,
+.details h3 button:hover {
+  color: var(--lime);
+}
+.infoLink {
+  font-size: 15px;
+  white-space: nowrap;
+}
+.showDetail > .back {
+  margin-bottom: 20px;
+}
+.showDetail .hero {
+  min-height: 300px;
+}
+.detailGrid {
+  display: grid;
+  grid-template-columns: 1fr minmax(295px, 32%);
+  align-items: start;
+  gap: 7%;
+  margin: 36px auto 75px;
+  overflow-wrap: anywhere;
+}
+.detailGrid h2 {
+  font-size: 27px;
+}
+.detailGrid p {
+  font-size: 16px;
+  line-height: 1.7;
+  color: #c5c5cd;
+  margin-top: 12px;
+  white-space: pre-line;
+}
+.detailGrid > div > h3 {
+  margin: 27px 0 15px;
+  font-size: 20px;
+}
+.artists {
+  flex-wrap: wrap;
+  gap: 14px 24px;
+}
+.artists i {
+  font-style: normal;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  width: 39px;
+  height: 39px;
+  background: #393046;
+  color: #efcfff;
+  font-weight: 800;
+}
+.artists span:nth-child(even) i {
+  background: #344129;
+  color: var(--lime);
+}
+.detailGrid aside,
+.metrics div,
+.checkoutTicket {
+  border: 1px solid var(--line);
+  background: var(--panel);
+  border-radius: 18px;
+  padding: 21px;
+}
+.detailGrid aside p {
+  font-size: 14px;
+  margin: 0;
+}
+.detailGrid aside h3 {
+  margin: 0;
+}
+.reviews {
+  margin-top: 30px;
+  border-top: 1px solid var(--line);
+}
+.reviews .heading {
+  margin-top: 23px;
+}
+.reviews article {
+  border-radius: 16px;
+  padding: 20px;
+  background: var(--panel);
+  margin-bottom: 14px;
+}
+.reviews article strong {
+  float: right;
+  color: var(--lime);
+}
+.stars {
+  display: flex;
+  gap: 6px;
+  color: var(--lime);
+}
+.stars svg {
+  width: 26px;
+  height: 26px;
+}
+textarea {
+  display: block;
+  margin-top: 10px;
+  background: #111215;
+  padding: 12px;
+  border: 1px solid #414244;
+  border-radius: 12px;
+  width: 100%;
+  color: white;
+  min-height: 90px;
+  resize: vertical;
+}
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  margin: 24px 0;
+}
+.metrics strong {
+  display: block;
+  color: var(--lime);
+  font-size: 29px;
+}
+.checkoutTicket {
+  background: #101114;
+  margin: 22px 0;
+  padding: 17px;
+  overflow-wrap: anywhere;
+}
+.checkoutTicket span {
+  background: #d0ff4a18;
+  color: var(--lime);
+  padding: 6px 10px;
+  border-radius: 16px;
+  font-variant-numeric: tabular-nums;
+  font-weight: bold;
+  font-size: 14px;
+}
+.payMethods {
+  margin: 14px 0 18px;
+}
+.payMethods button {
+  flex: 1;
+  flex-direction: column;
+  font-size: 13px;
+  border-radius: 14px;
+  border: 1px solid #ffffff27;
+  padding: 16px 4px;
+}
+.payMethods button[aria-pressed="true"] {
+  border-color: var(--lime);
+  color: var(--lime);
+  background: #d0ff4a0a;
+}
+.payMethods button svg {
+  width: 23px;
+  height: 23px;
+}
+.issueToggle {
+  margin-top: 16px;
+}
+.issueToggle input {
+  width: 16px;
+  margin: 0;
+  accent-color: var(--lime);
+}
+.paymentAnimation {
+  display: grid;
+  gap: 15px;
+  justify-items: center;
+  margin: 56px 0;
+}
+.modalBody .paymentAnimation h2 {
+  margin: 0;
+}
+.payOrb {
+  width: 100px;
+  height: 100px;
+  display: grid;
+  place-items: center;
+  color: var(--lime);
+  background: #d0ff4a15;
+  border-radius: 100%;
+  animation: beat 1s ease infinite;
+}
+.payOrb svg {
+  width: 54px;
+  height: 54px;
+  animation: turn 1s linear infinite;
+}
+.approved {
+  color: #151713;
+  background: var(--lime);
+}
+.approved svg {
+  animation: none;
+}
+.refund {
+  color: var(--lime);
+  margin-top: 9px;
+}
+@keyframes turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes beat {
+  50% {
+    box-shadow: 0 0 0 13px #d0ff4a11;
+    transform: scale(1.05);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .payOrb,
+  .payOrb svg {
+    animation: none;
+  }
+}
+@media (max-width: 860px) {
+  .detailGrid {
+    display: flex;
+    flex-direction: column-reverse;
+    gap: 24px;
+  }
+  .detailGrid > * {
+    width: 100%;
+  }
+  .metrics {
+    grid-template-columns: 1fr 1fr;
+  }
+  .groupRow {
+    gap: 6px;
+  }
+  .groupRow button {
+    width: 30px;
+    height: 30px;
+  }
+}
+@media (max-width: 620px) {
+  .heroContent > div:last-child {
+    flex-wrap: wrap;
+  }
+  .infoLink {
+    font-size: 13px;
+  }
+  .heroPrice {
+    order: 3;
+    width: 100%;
+  }
+  .groupRow {
+    font-size: 12px;
+    margin-top: 12px;
+    gap: 5px;
+  }
+  .groupRow span {
+    gap: 4px;
+  }
+  .legend {
+    gap: 8px;
+    font-size: 11px;
+  }
+  .viewport {
+    height: 172px;
+  }
+  .expanded .round {
+    width: 34px;
+    height: 34px;
+  }
+  .expanded .chip {
+    font-size: 12px;
+    padding: 7px 10px;
+  }
+  .expanded .viewControls {
+    gap: 5px;
+  }
+  .metrics div {
+    padding: 12px;
+  }
+  .reviews .heading {
+    flex-wrap: wrap;
+  }
+  .detailGrid h2 {
+    font-size: 23px;
+  }
+  .viewCaption b {
+    font-size: 16px;
+  }
+  .viewControls .chip {
+    padding: 6px 8px;
+  }
+}

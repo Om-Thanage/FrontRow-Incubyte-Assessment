@@ -20,16 +20,31 @@ test("browse, preview a pair, register, confirm, reload and cancel", async ({
   const first = await preview.textContent();
   await button("Seat B5").click();
   await expect(preview).not.toHaveText(first!);
+  await expect(page.locator("canvas")).toHaveAttribute("data-ready", "true", {
+    timeout: 20000,
+  });
   await page.screenshot({
     path: "test-results/seats.png",
     animations: "disabled",
   });
+  await button("Open fullscreen").click();
+  await button("See yourself").click();
+  await expect(button("Seat view")).toBeVisible();
+  await expect(page.locator("canvas")).toHaveAttribute("data-view", "avatar");
+  await page.screenshot({
+    path: "test-results/immersive.png",
+    animations: "disabled",
+  });
+  await button("Exit fullscreen").click();
   await button("Sign in to book").click();
   await button("Create account").click();
   await page.getByLabel("Email").fill("fan@example.test");
   await page.getByLabel("Password").fill("ticket-test");
   await button("Create account").click();
-  await button("Confirm booking").click();
+  await button("Review & pay").click();
+  await expect(page.getByText(/No money will be charged/)).toBeVisible();
+  await page.screenshot({ path: "test-results/checkout.png" });
+  await button("Pay ₹2,998").click();
   await expect(page.getByText("Booking confirmed")).toBeVisible();
   await button("View my bookings").click();
   await page.reload();
@@ -38,6 +53,18 @@ test("browse, preview a pair, register, confirm, reload and cancel", async ({
   await button("Cancel booking").click();
   await button("Yes, cancel").click();
   await expect(page.getByText("Cancelled", { exact: true })).toBeVisible();
+  await expect(page.getByText(/Simulated refund of/)).toBeVisible();
+  await button("Discover").click();
+  await button("Show details").click();
+  await expect(page.getByText("The Low Tides", { exact: true })).toBeVisible();
+  await button("Write a review").click();
+  await button("4 stars").click();
+  await page
+    .getByLabel("Review", { exact: true })
+    .fill("Loved the acoustic opener on their last tour.");
+  await button("Save review").click();
+  await expect(button("Edit review")).toBeVisible();
+  await page.screenshot({ path: "test-results/details.png", fullPage: true });
 });
 
 test("mobile category selection and empty state", async ({ page }) => {
@@ -56,6 +83,13 @@ test("mobile category selection and empty state", async ({ page }) => {
   await page.getByRole("button", { name: "Book tickets" }).first().click();
   await page.getByRole("button", { name: "Seat C5" }).click();
   await expect(page.getByTestId("sightline")).toContainText("C5");
+  await page.getByRole("button", { name: "Find 5 together" }).click();
+  await expect(page.locator(".seatRow button[aria-pressed=true]")).toHaveCount(
+    5,
+  );
+  await expect(page.locator("canvas")).toHaveAttribute("data-ready", "true", {
+    timeout: 15000,
+  });
   await page.screenshot({
     path: "test-results/mobile.png",
     animations: "disabled",
@@ -83,6 +117,8 @@ test("staff can create, resize, rename and remove an event", async ({
     "Event code": "DAY",
     Category: "Theatre",
     Venue: "Main Hall",
+    "Performers or teams": "The Players",
+    "About the show": "A new stage production",
     "Date and time": "2099-04-01T14:00",
     Price: "200",
     Capacity: "0",
