@@ -54,25 +54,26 @@ export function bookings(api: Router, db: Pool, now: () => number) {
           return { status: 200, body: await receipt(client, prior.id) };
         }
       }
-      await consumeHold(client, event.id, owner, input);
-      const seats = await allocate(client, event, input);
+      await consumeHold(client, event, owner, input);
+      const { seats, price } = await allocate(client, event, input);
       const time = now();
       if (event.date.getTime() <= time)
         throw new Problem(409, "This event has started");
       const booking = (
         await client.query(
-          `INSERT INTO bookings(owner,event_id,tickets,seats,unit_price,booked_at,retry_key,payload,payment)
-      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`,
+          `INSERT INTO bookings(owner,event_id,tickets,seats,unit_price,booked_at,retry_key,payload,payment,zone)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,
           [
             owner,
             event.id,
             input.tickets,
             seats,
-            event.price,
+            price,
             new Date(time),
             key,
             payload,
             input.payment ?? null,
+            input.zone ?? null,
           ],
         )
       ).rows[0];
@@ -90,12 +91,10 @@ export function bookings(api: Router, db: Pool, now: () => number) {
       return { status: 201, body: await receipt(client, booking.id) };
     });
     if (input.simulateIssue)
-      return void res
-        .status(402)
-        .json({
-          error:
-            "Simulated payment failed. Your seats have been released. A simulated refund is due in 3–4 business days. See My bookings for dates.",
-        });
+      return void res.status(402).json({
+        error:
+          "Simulated payment failed. Your tickets have been released. A simulated refund is due in 3–4 business days. See My bookings for dates.",
+      });
     res.status(result.status).json(result.body);
   });
   api.post("/bookings/:id/cancel", async (req, res) => {

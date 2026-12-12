@@ -2,7 +2,7 @@ import express, { type ErrorRequestHandler } from "express";
 import type { Pool } from "pg";
 import { ZodError } from "zod";
 import { auth, type Login } from "./auth.ts";
-import { events } from "./events.ts";
+import { events, publicListing } from "./events.ts";
 import { bookings } from "./bookings.ts";
 import { Problem } from "./problem.ts";
 import { catalogCache, upstash } from "./cache.ts";
@@ -31,7 +31,7 @@ export async function createApp(
       "SELECT * FROM catalog WHERE date>$1 AND id IN (SELECT id FROM events WHERE sample) ORDER BY date,id",
       [new Date(now())],
     );
-    res.json(result.rows);
+    res.json(result.rows.map(publicListing));
   });
   await auth(api, db, now, admin);
   api.use(cached);

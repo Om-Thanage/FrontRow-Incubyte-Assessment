@@ -53,10 +53,27 @@ export async function seed(pool: Pool) {
   await transaction(pool, async (client) => {
     for (const [code, name, venue, category, price, art, days] of samples) {
       await client.query(
-        `INSERT INTO events(code,name,venue,category,price,art,seats,date,sample)
-     VALUES($1,$2,$3,$4,$5,$6,96,((now() AT TIME ZONE 'Asia/Kolkata')::date + $7::integer + time '19:30') AT TIME ZONE 'Asia/Kolkata',true)
+        `INSERT INTO events(code,name,venue,category,price,art,seats,date,sample,zones)
+     VALUES($1,$2,$3,$4,$5,$6,96,((now() AT TIME ZONE 'Asia/Kolkata')::date + $7::integer + time '19:30') AT TIME ZONE 'Asia/Kolkata',true,$8)
      ON CONFLICT(code) DO NOTHING`,
-        [code, name, venue, category, price, art, days],
+        [
+          code,
+          name,
+          venue,
+          category,
+          price,
+          art,
+          days,
+          JSON.stringify(
+            code === "NOVA"
+              ? [
+                  { name: "Fan pit", capacity: 80, price: 2499 },
+                  { name: "Gold circle", capacity: 160, price: 1599 },
+                  { name: "General floor", capacity: 350, price: 799 },
+                ]
+              : [],
+          ),
+        ],
       );
       await client.query(
         "UPDATE events SET performers=$2,description=$3 WHERE sample AND code=$1 AND performers='' AND description=''",

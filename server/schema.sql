@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS events (
 CREATE INDEX IF NOT EXISTS upcoming ON events(date) WHERE NOT deleted;
 ALTER TABLE events ADD COLUMN IF NOT EXISTS performers text NOT NULL DEFAULT '';
 ALTER TABLE events ADD COLUMN IF NOT EXISTS description text NOT NULL DEFAULT '';
+ALTER TABLE events ADD COLUMN IF NOT EXISTS zones jsonb NOT NULL DEFAULT '[]';
 CREATE TABLE IF NOT EXISTS reviews (
  event_id uuid NOT NULL REFERENCES events,
  owner uuid NOT NULL REFERENCES users,
@@ -65,6 +66,7 @@ ALTER TABLE bookings ADD COLUMN IF NOT EXISTS total numeric(14,2)
 ALTER TABLE bookings ADD COLUMN IF NOT EXISTS refund_from date;
 ALTER TABLE bookings ADD COLUMN IF NOT EXISTS refund_by date;
 ALTER TABLE bookings ADD COLUMN IF NOT EXISTS payment text;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS zone text;
 
 CREATE TABLE IF NOT EXISTS claims (
  event_id uuid NOT NULL,
@@ -76,15 +78,17 @@ CREATE TABLE IF NOT EXISTS claims (
 CREATE INDEX IF NOT EXISTS claims_by_booking ON claims(booking);
 
 CREATE OR REPLACE VIEW receipts AS
- SELECT b.id,b.owner,b.event_id AS "eventId", b.tickets,b.seats,b.status,
+ SELECT b.id,b.owner,b.event_id AS "eventId", b.tickets,
+ CASE WHEN b.zone IS NULL THEN b.seats ELSE '{}'::int[] END AS seats,b.status,
  b.booked_at AS "bookedAt",b.total::float AS total,
  e.name,e.venue,e.date,e.art,e.category,
- b.refund_from::text AS "refundFrom",b.refund_by::text AS "refundBy", b.payment
+ b.refund_from::text AS "refundFrom",b.refund_by::text AS "refundBy", b.payment,b.zone
  FROM bookings b JOIN events e ON e.id=b.event_id;
 
 CREATE OR REPLACE VIEW catalog AS
  SELECT id,code,name,venue,category,date,price::float AS price,seats,art,
- seats-cardinality(taken) AS available,taken,performers,description,held
+ seats+coalesce((SELECT sum((z->>'capacity')::int) FROM jsonb_array_elements(zones) z),0)::int
+   -cardinality(taken) AS available,taken,performers,description,held,zones
  FROM events CROSS JOIN LATERAL (
    SELECT ARRAY(SELECT seat FROM holds WHERE event_id=events.id AND expires>statement_timestamp() ORDER BY seat) AS held
  ) provisional CROSS JOIN LATERAL (

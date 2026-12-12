@@ -6,7 +6,53 @@ import { adminOnly } from "./auth.ts";
 import { Problem } from "./problem.ts";
 
 const label = z.string().trim().min(1).max(110);
-const capacity = z.int().min(0).max(10000);
+// Block zero contains real seats. Subsequent blocks track unnumbered
+// admission internally so both kinds share the same hold and claim rules.
+export const blockSize = 10000;
+const capacity = z.int().min(0).max(blockSize);
+const price = z.number().min(0).max(99999999).multipleOf(0.01);
+const zones = z
+  .array(
+    z.object({
+      name: label.max(48),
+      capacity: capacity.min(1),
+      price,
+    }),
+  )
+  .max(8)
+  .refine(
+    (items) =>
+      new Set(items.map((z) => z.name.toLowerCase())).size === items.length,
+    "Use a distinct name for each standing zone.",
+  );
+export type Zone = z.infer<typeof zones>[number];
+
+export function publicListing(row: {
+  zones: Zone[];
+  taken: number[];
+  held: number[];
+}) {
+  const zones = row.zones.map((z) => ({
+    ...z,
+    available: z.capacity,
+    held: 0,
+  }));
+  function numbered(ids: number[], held: boolean) {
+    return ids.filter((id) => {
+      if (id <= blockSize) return true;
+      const zone = zones[Math.floor((id - 1) / blockSize) - 1];
+      if (held) zone.held++;
+      else zone.available--;
+      return false;
+    });
+  }
+  return {
+    ...row,
+    zones,
+    taken: numbered(row.taken, false),
+    held: numbered(row.held, true),
+  };
+}
 const fields = z.object({
   code: z
     .string()
@@ -17,7 +63,8 @@ const fields = z.object({
   venue: label,
   category: label,
   date: z.iso.datetime({ offset: true }),
-  price: z.number().min(0).max(99999999).multipleOf(0.01),
+  price,
+  zones: zones.optional(),
   art: z.int().min(-1).max(5).optional(),
   performers: z.string().trim().max(350).optional(),
   description: z.string().trim().max(1800).optional(),
@@ -64,7 +111,9 @@ export function events(api: Router, db: Pool, now: () => number) {
    AND ($4='' OR lower(category)=lower($4))
    AND strpos(lower(name||' '||venue||' '||category||' '||performers),lower($5))>0
    AND (date AT TIME ZONE 'Asia/Kolkata')::date BETWEEN coalesce($6::date,'-infinity') AND coalesce($7::date,'infinity')
-   AND price BETWEEN $8 AND $9 ORDER BY date,id`,
+   AND (((seats>0 OR zones='[]'::jsonb) AND price BETWEEN $8 AND $9) OR EXISTS
+     (SELECT FROM jsonb_array_elements(zones) z WHERE (z->>'price')::float BETWEEN $8 AND $9))
+   ORDER BY date,id`,
       [
         new Date(now()),
         f.name,
@@ -77,13 +126,13 @@ export function events(api: Router, db: Pool, now: () => number) {
         f.maxPrice,
       ],
     );
-    res.json(result.rows);
+    res.json(result.rows.map(publicListing));
   });
   api.post("/events", adminOnly, async (req, res) => {
     const e = fields.extend({ seats: capacity }).parse(req.body);
     const result = await transaction(db, async (client) => {
       const { rows } = await client.query(
-        "INSERT INTO events(code,name,venue,category,date,price,seats,art,performers,description) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id",
+        "INSERT INTO events(code,name,venue,category,date,price,seats,art,performers,description,zones) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id",
         [
           e.code,
           e.name,
@@ -95,20 +144,38 @@ export function events(api: Router, db: Pool, now: () => number) {
           e.art ?? 4,
           e.performers ?? "",
           e.description ?? "",
+          JSON.stringify(e.zones ?? []),
         ],
       );
       return details(client, rows[0].id);
     });
-    res.status(201).json(result);
+    res.status(201).json(publicListing(result));
   });
   api.put("/events/:id", adminOnly, async (req, res) => {
     const changes = fields.partial().strict().parse(req.body);
     res.json(
       await transaction(db, async (client) => {
         const existing = await lockEvent(client, req.params.id);
+        if (changes.zones) {
+          const current = publicListing(await details(client, existing.id));
+          for (const [i, zone] of current.zones.entries()) {
+            if (zone.available === zone.capacity) continue;
+            const next = changes.zones[i];
+            if (
+              !next ||
+              next.name !== zone.name ||
+              next.capacity < zone.capacity ||
+              next.price !== zone.price
+            )
+              throw new Problem(
+                409,
+                "A booked or held zone can only grow. Keep its name, price and position.",
+              );
+          }
+        }
         const e = { ...existing, ...changes };
         await client.query(
-          "UPDATE events SET code=$2,name=$3,venue=$4,category=$5,date=$6,price=$7,art=$8,performers=$9,description=$10 WHERE id=$1",
+          "UPDATE events SET code=$2,name=$3,venue=$4,category=$5,date=$6,price=$7,art=$8,performers=$9,description=$10,zones=$11 WHERE id=$1",
           [
             e.id,
             e.code,
@@ -120,9 +187,10 @@ export function events(api: Router, db: Pool, now: () => number) {
             e.art,
             e.performers,
             e.description,
+            JSON.stringify(e.zones),
           ],
         );
-        return details(client, e.id);
+        return publicListing(await details(client, e.id));
       }),
     );
   });
@@ -136,7 +204,7 @@ export function events(api: Router, db: Pool, now: () => number) {
           seats,
           event.id,
         ]);
-        return details(client, event.id);
+        return publicListing(await details(client, event.id));
       }),
     );
   });

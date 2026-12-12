@@ -25,9 +25,9 @@ export function catalogCache(
   command: Command | undefined,
   now: () => number,
 ): RequestHandler {
-  const version = "frontrow:v2:revision";
-  const preview = "frontrow:v2:preview",
-    events = "frontrow:v2:events";
+  const version = "frontrow:v3:revision";
+  const preview = "frontrow:v3:preview",
+    events = "frontrow:v3:events";
   return async (req, res, next) => {
     if (!command) return next();
     if (req.method !== "GET") {
