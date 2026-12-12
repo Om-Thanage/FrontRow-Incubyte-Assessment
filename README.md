@@ -54,6 +54,25 @@ Three.js loads on demand and uses WebGL 2. On unsupported devices the seat map a
 
 ![Confirmed ticket with cancellation control](docs/bookings.png)
 
+### Flexible checkout and ticket exchange
+
+1. Select two to six standard seats or standing passes at a paid event. In **Review & pay**, choose your seat under **Split with friends** and confirm the first simulated payment. The server commits the organizer's ticket and creates the invitation in one transaction. Copy the link and open it in a second browser profile. The organizer can reopen it in **My bookings**.
+2. Friends have up to three minutes after the first payment, ending at showtime if earlier. Each share is confirmed independently. The organizer can release unpaid tickets early. Anyone signed in who has the link can claim an unpaid share. Links to localhost work on the same computer.
+3. In **My bookings**, transfer an entire confirmed booking to another registered account by email. The transfer is immediate. The original payer receives any future refund. Only the original buyer holding their own paid booking can list it for resale. Other signed-in users can buy the entire listing on the event page at the original total. Resale and the seller's simulated refund share a database transaction.
+4. Open a sold-out show's details to wait for a single standard seat or standing pass. When a booking is cancelled, the first eligible person in that section receives a private two-minute hold under **My bookings**. The background worker checks for expired offers and newly available inventory every ten seconds. Offers are in-app only.
+
+Each account has one standard checkout window per show. Reopening checkout or changing seats during that window preserves the first deadline. A split replaces the original hold. After an incomplete window the account must wait until one minute past its deadline to start another hold (HTTP 429). Other buyers can claim expired inventory immediately. Completed purchases clear the window. These account-level limits cannot prevent someone using multiple accounts or repeatedly completing simulated purchases.
+
+[Flexible checkout](docs/group.png) · [Mobile group](docs/group-mobile.png) · [Sales and access dashboard](docs/report.png)
+
+### Finding seats and managing demand
+
+- **Find seats by budget & viewing angle** filters standard blocks by total cost and maximum horizontal offset, then ranks them by distance and angle. Each event currently has one fixed rate for numbered seats.
+- An organizer can configure accessible rows. In each of those rows the first position is a wheelchair space and the second is a companion seat. The space can be booked alone. Its companion requires the space in the same order. These bookings stay together through payment and transfer. The model assumes designated spaces in the venue and does not certify physical access.
+- Enable **Randomized waiting room** on a listing. Draws start about 30 seconds after the first entrant joins. Each admitted account gets five minutes to start a reservation. **Sales & access** shows occupied places, orders, simulated sales, refunds, waitlist size and queue size. Staff can also draw a batch immediately or cancel a show and schedule refunds for all confirmed paid tickets.
+- Staff can give a registered account fan priority. Each draw reserves one quarter of invitations rounded up for randomly selected priority entrants. Everyone remaining competes for the remaining slots. The organizer may add a public Spotify artist link. Eligibility is managed by the organizer. The app collects no streaming data. Two illustrative reviews on each seeded event are labeled and stored separately from real feedback.
+- WebSocket clients receive a refresh signal without personal data. The browser reads the updated state through the regular API. The open picker also polls as a fallback. Live broadcasts currently cover one server process. Scaling out would require a shared channel across instances.
+
 ## API
 
 Express 5 runs TypeScript directly on Node. PostgreSQL stores accounts, sessions, events, receipts and active seat claims. Requests and responses use JSON. Register or sign in to get a token, then send `Authorization: Bearer <token>`. Tokens expire after 24 hours and are revocable. Passwords use salted scrypt hashes. The app keeps the token in session storage and the database keeps its digest.
@@ -71,11 +90,21 @@ Express 5 runs TypeScript directly on Node. PostgreSQL stores accounts, sessions
 | DELETE /api/events/:id | Admin | Archive a listing without confirmed tickets. Codes remain reserved. |
 | GET /api/preview/events/:id/reviews | Public | Anonymized reviews for a sample listing |
 | GET, PUT /api/events/:id/reviews | Signed in | Read community reviews or save a rating from 1 to 5 and a comment up to 800 characters |
-| POST /api/events/:id/holds | Signed in | Submit tickets, expectedPrice and either explicit seats or a zone name. Returns a two-minute hold ID and expiry. |
+| POST /api/events/:id/holds | Signed in | Submit 1–6 tickets, expectedPrice and either explicit seats or a zone name. Returns a hold ID and the current window deadline. |
 | DELETE /api/events/:id/holds/:hold | Owner | Release a hold early |
 | POST /api/events/:id/book | Signed in | Send `{"tickets":2}` for first available seats or `{"tickets":2,"seats":[16,17],"expectedPrice":1499}` for B4 and B5 |
 | GET /api/bookings/me | Signed in | Confirmed and cancelled receipts for the current user |
 | POST /api/bookings/:id/cancel | Owner | Cancel the entire booking once before start |
+| POST /api/events/:id/groups | Hold owner | Send holdId, expectedPrice and payShare (one-based, in seat order) to confirm the first ticket and start a group |
+| GET, DELETE /api/groups/:id | Signed in, leader for DELETE | Read shares or release unpaid tickets |
+| POST /api/groups/:id/pay | Signed in | Submit the share number. A repeat by the same payer returns the existing receipt. |
+| POST, DELETE /api/events/:id/waitlist | Signed in | Join one section per event or leave the list |
+| GET /api/activity | Signed in | Read current offers, groups and waitlist entries |
+| GET, POST /api/events/:id/queue | Signed in | Read admission status or enter the draw |
+| POST /api/events/:id/priority, /draw, /cancel | Admin | Grant priority by email, run a draw or cancel and refund a show |
+| GET /api/events/:id/analytics | Admin | Sales, refunds and audience counts |
+| POST /api/bookings/:id/transfer, /listing | Holder | Transfer by email or set listed to true or false |
+| GET /api/events/:id/resale, POST /api/bookings/:id/buy | Signed in | Read listings and buy at the expected total |
 
 Example event payload
 
@@ -131,6 +160,8 @@ npm run test:ui
 The tests start a temporary PostgreSQL server with a random password and override DATABASE_URL for the child process. Run as a regular user. The default test database port is 55440 and can be changed with TEST_PORT. Browser tests serve the built client on port 4178. For an installed Chrome browser set BROWSER_CHANNEL to chrome. The rollback and duplicate tests intentionally trigger database errors. See the [test report](docs/test-report.md) and [CI workflow](.github/workflows/check.yml).
 
 ## My AI Usage
+
+Codex implemented flexible payments, fan invitations, randomized admission, event operations, seat recommendations, transfers, resale, live updates, sample reviews and waitlist offers. Tests included simultaneous resale attempts and separate browser sessions paying for the same group.
 
 Codex also implemented the standing zone editor and purchase flow. The standing inventory tests check competing groups, zone changes during a hold and release after payment failure. The floor plan represents the organizer's zone order and does not model actual venue dimensions.
 

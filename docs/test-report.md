@@ -5,8 +5,9 @@ Local run on 12 December 2026, Windows x64, Node.js 24.15.0. The automated suite
 | Check | Result |
 | --- | --- |
 | TypeScript and Vite production build | Passed |
-| API, cache and seat layout tests | 29 passed, 0 failed, 0 skipped |
-| Playwright with installed Chrome | 6 passed, 0 failed |
+| API, cache and seat layout tests | 39 passed, 0 failed, 0 skipped |
+| Playwright with installed Chrome | 9 passed, 0 failed |
+| Live app | WebSocket opened and seven sample events each had two labeled reviews |
 | Hosted PostgreSQL 17.2 smoke check | Admin login, seven listings and logout succeeded |
 | Hosted Upstash Redis | Three consecutive preview requests returned 200 with MISS, HIT and HIT |
 
@@ -25,6 +26,13 @@ Run `npm ci`, `npm run coverage`, `npm run build`, `npx playwright install chrom
 | Three-seat hold expires while another buyer waits for the event lock | The waiting buyer acquired all three seats on the first attempt |
 | Two groups of three compete for four standing passes | One hold succeeded, one returned 409. The other zone and all assigned seats remained separately bookable. |
 | Standing payment fails after an expired hold is reclaimed | The next customer could book the full zone |
+| A split payment is submitted twice | One booking ID returned, a different payer could not buy the same share |
+| Group creation without the first payment | Rejected. Selecting a share confirms that ticket and creates a three-minute invitation. |
+| The same customer changes seats, releases them and reopens checkout | The original deadline stayed fixed. After expiry the same user received 429 during cooldown and a different buyer secured the ticket. |
+| An unpaid standing share expires and another customer holds it | The original group cannot claim the new hold |
+| Two simultaneous resale purchases | One 201 and one 409. The seller received a simulated refund at the original price. |
+| An offer expires with a second fan waiting | The worker assigned the next fan a private offer in the same section |
+| Show cancelled after a transfer | All confirmed tickets cancelled once and the refund window remained visible |
 | Simulated payment issue retried with the same key | Two 402 responses, one cancelled receipt and the whole group released |
 | Paid ticket cancelled on Friday | Refund estimate fell on Wednesday through Thursday of the following week |
 | Catalog cache unavailable in the test fixture | PostgreSQL supplied fresh data and the response reported BYPASS |
@@ -43,18 +51,28 @@ Node's test runner measured the TypeScript modules loaded by the HTTP integratio
 
 | Module | Lines | Branches | Functions |
 | --- | ---: | ---: | ---: |
-| app.ts | 95.88% | 78.26% | 80.00% |
+| app.ts | 96.46% | 82.76% | 85.71% |
 | auth.ts | 100% | 96.15% | 100% |
-| bookings.ts | 100% | 92.50% | 100% |
+| bookings.ts | 100% | 91.11% | 100% |
 | cache.ts | 81.11% | 90.91% | 62.50% |
-| checkout.ts | 100% | 96.61% | 100% |
+| checkout.ts | 98.77% | 96.47% | 100% |
 | db.ts | 100% | 70% | 100% |
-| events.ts | 99.56% | 90.91% | 100% |
+| events.ts | 99.26% | 92.98% | 95.24% |
+| exchange.ts | 95.62% | 84.38% | 100% |
+| groups.ts | 97.18% | 79.49% | 100% |
 | problem.ts | 100% | 100% | 100% |
+| queue.ts | 100% | 83.33% | 100% |
 | reviews.ts | 100% | 90.91% | 100% |
-| Combined | 97.51% | 91.18% | 94.37% |
+| tickets.ts | 100% | 88.89% | 100% |
+| waitlist.ts | 90.53% | 67.74% | 90.00% |
+| Combined | 96.81% | 87.94% | 94.78% |
 
 ## Browser journeys
+
+- Open a group invitation in a second browser session, pay for separate seats, release one share and transfer another.
+- Verify the checkout confirmation and release control use 14px text with 16px between them at 390px and 1440px viewport widths.
+- Join a waiting room, reserve a wheelchair space with a companion, verify sales and cancel the entire event.
+- Wait for a sold-out show, claim a cancellation and resell the ticket at its original price.
 
 - Discover an event, preview two seats in full screen, switch to the seated avatar, register, pay, reload, cancel and post a review.
 - Select five adjacent seats, lose the middle one to another buyer, accept an alternative row and simulate a payment issue. Verify that only the rival buyer's seat remains occupied.
