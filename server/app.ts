@@ -1,7 +1,8 @@
 import express, { type ErrorRequestHandler } from "express";
 import type { Pool } from "pg";
 import { ZodError } from "zod";
-import { auth, adminOnly, type Login } from "./auth.ts";
+import { auth, type Login } from "./auth.ts";
+import { events } from "./events.ts";
 import { Problem } from "./problem.ts";
 
 export async function createApp(db: Pool, now = Date.now, admin?: Login) {
@@ -15,10 +16,7 @@ export async function createApp(db: Pool, now = Date.now, admin?: Login) {
     next();
   });
   await auth(api, db, now, admin);
-  api.get("/events", (_req, res) => {
-    res.json([]);
-  });
-  api.post("/events", adminOnly);
+  events(api, db, now);
   api.use((_req, res) => {
     res.status(404).json({ error: "Route not found" });
   });
@@ -27,13 +25,11 @@ export async function createApp(db: Pool, now = Date.now, admin?: Login) {
       return res.status(error.status).json({ error: error.message });
     if (error instanceof ZodError) {
       const issue = error.issues[0];
-      return res
-        .status(400)
-        .json({
-          error: [issue.path.join("."), issue.message]
-            .filter(Boolean)
-            .join(" — "),
-        });
+      return res.status(400).json({
+        error: [issue.path.join("."), issue.message]
+          .filter(Boolean)
+          .join(" — "),
+      });
     }
     if (
       error.type === "entity.parse.failed" ||
@@ -41,14 +37,12 @@ export async function createApp(db: Pool, now = Date.now, admin?: Login) {
     )
       return res.status(400).json({ error: "Invalid JSON body" });
     if (error.code === "23505")
-      return res
-        .status(409)
-        .json({
-          error:
-            error.constraint === "users_email_key"
-              ? "Email already registered"
-              : "Event code already exists",
-        });
+      return res.status(409).json({
+        error:
+          error.constraint === "users_email_key"
+            ? "Email already registered"
+            : "Event code already exists",
+      });
     console.error(error.code ?? error.name);
     res.status(500).json({ error: "Unable to complete request" });
   };
