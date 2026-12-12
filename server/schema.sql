@@ -24,7 +24,39 @@ CREATE TABLE IF NOT EXISTS events (
 );
 CREATE INDEX IF NOT EXISTS upcoming ON events(date) WHERE NOT deleted;
 
+CREATE TABLE IF NOT EXISTS bookings (
+ id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+ owner uuid NOT NULL REFERENCES users,
+ event_id uuid NOT NULL REFERENCES events,
+ tickets integer NOT NULL CHECK(tickets>0),
+ seats integer[] NOT NULL CHECK(cardinality(seats)=tickets),
+ unit_price numeric(10,2) NOT NULL,
+ booked_at timestamptz NOT NULL,
+ status text NOT NULL DEFAULT 'confirmed' CHECK(status IN ('confirmed','cancelled')),
+ retry_key text,
+ payload text NOT NULL,
+ UNIQUE(owner,event_id,retry_key),
+ UNIQUE(id,event_id)
+);
+
+CREATE TABLE IF NOT EXISTS claims (
+ event_id uuid NOT NULL,
+ seat integer NOT NULL CHECK(seat>0),
+ booking uuid NOT NULL,
+ FOREIGN KEY (booking,event_id) REFERENCES bookings(id,event_id),
+ PRIMARY KEY (event_id,seat)
+);
+CREATE INDEX IF NOT EXISTS claims_by_booking ON claims(booking);
+
+CREATE OR REPLACE VIEW receipts AS
+ SELECT b.id,b.owner,b.event_id AS "eventId", b.tickets,b.seats,b.status,
+ b.booked_at AS "bookedAt",(b.unit_price*b.tickets)::float AS total,
+ e.name,e.venue,e.date,e.art,e.category
+ FROM bookings b JOIN events e ON e.id=b.event_id;
+
 CREATE OR REPLACE VIEW catalog AS
  SELECT id,code,name,venue,category,date,price::float AS price,seats,art,
- seats AS available, ARRAY[]::integer[] AS taken
- FROM events WHERE NOT deleted;
+ seats-cardinality(taken) AS available,taken
+ FROM events CROSS JOIN LATERAL (
+   SELECT ARRAY(SELECT seat FROM claims WHERE event_id=events.id ORDER BY seat) AS taken
+ ) inventory WHERE NOT deleted;

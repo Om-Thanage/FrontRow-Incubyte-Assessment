@@ -128,6 +128,11 @@ export function events(api: Router, db: Pool, now: () => number) {
   api.delete("/events/:id", adminOnly, async (req, res) => {
     await transaction(db, async (client) => {
       const event = await lockEvent(client, req.params.id);
+      if ((await details(client, event.id)).taken.length)
+        throw new Problem(
+          409,
+          "Cannot delete an event with confirmed bookings",
+        );
       await client.query("UPDATE events SET deleted=true WHERE id=$1", [
         event.id,
       ]);

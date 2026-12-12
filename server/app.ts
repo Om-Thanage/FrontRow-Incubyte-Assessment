@@ -3,6 +3,7 @@ import type { Pool } from "pg";
 import { ZodError } from "zod";
 import { auth, type Login } from "./auth.ts";
 import { events } from "./events.ts";
+import { bookings } from "./bookings.ts";
 import { Problem } from "./problem.ts";
 
 export async function createApp(db: Pool, now = Date.now, admin?: Login) {
@@ -17,6 +18,7 @@ export async function createApp(db: Pool, now = Date.now, admin?: Login) {
   });
   await auth(api, db, now, admin);
   events(api, db, now);
+  bookings(api, db, now);
   api.use((_req, res) => {
     res.status(404).json({ error: "Route not found" });
   });
