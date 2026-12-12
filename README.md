@@ -1,6 +1,6 @@
 # Frontrow
 
-Frontrow is a ticket booking app for live events. Explore the lineup, see the view from a particular row, pick seats together and review the total before confirming. Organizers can publish events, change prices and add capacity.
+Frontrow is a ticket booking app for live events. Explore the lineup, see the view from a particular row, pick seats together and review the total before confirming. Organizers can publish a lineup, change prices, add capacity and see how many seats are booked, held and free.
 
 ![Discover the sample lineup](docs/discover.png)
 
@@ -24,20 +24,27 @@ Use Node.js 24.12 or newer on the 24.x line, npm and a dedicated PostgreSQL data
    SEED=true
    ```
 
-4. Run `npm run dev` and visit [localhost:3000](http://localhost:3000). For a production build run `npm run build` followed by `npm start`. The build checks TypeScript and bundles React, Tailwind and the local fonts. The server defaults to 127.0.0.1 and accepts `HOST` and `PORT` overrides.
+4. To enable caching, add `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` from a dedicated [Upstash Redis database](https://upstash.com/docs/redis/overall/getstarted) to the server environment. The app still works directly against PostgreSQL when Redis is absent or unavailable. Use a separate Redis database for each environment.
+
+5. Run `npm run dev` and visit [localhost:3000](http://localhost:3000). For a production build run `npm run build` followed by `npm start`. The build checks TypeScript and bundles React, Tailwind and the local fonts. The server defaults to 127.0.0.1 and accepts `HOST` and `PORT` overrides.
 
 Startup applies [the schema](server/schema.sql). The database role needs permission to create tables, views and indexes in the public schema. With `SEED=true` the server inserts seven fictional events relative to first launch. Existing codes are skipped on restart. Admin settings create an account once. Changing the variables later does not reset an existing password or promote a registered fan.
 
 ### Try a booking
 
-1. Choose **Book tickets**. Move over a seat or focus it with the keyboard to preview the angle. Select B4 and B5 or use the quantity controls. Select seats explicitly if sitting together matters.
-2. Sign in or create an account with an email and a password of 8–128 characters. Confirm the order, reload **My bookings**, then cancel before the start time.
-3. For a race, open a second browser profile and choose the same seat with another account. Confirm both. One buyer wins and the other gets an updated map or a conflict message.
-4. Sign in with the bootstrap admin account and open **Manage** to create an event, edit details, add seats or remove a listing.
+1. Open **Show details** or an event photo. Read the lineup, performance description and community reviews. Signed-in fans can publish or edit one star rating and comment per event. These are open community opinions. Attendance is not verified.
+2. Choose **Book tickets**. Hover or focus a seat, then expand the preview. Drag or use the arrow keys to look around. **See yourself** moves the camera behind the seated fan in lime. Use **Seat view** to return to eye level.
+3. Choose **Sit together** for 2–6 adjacent seats. The suggestion prefers your row and never crosses an aisle. You can also pick seats individually. A sold seat in your selection triggers a conflict with a replacement option. You decide whether to accept the replacement.
+4. Register or sign in, then select **Review & pay**. The full group is held for two minutes. Choose a simulated method and pay, or select **Simulate a payment issue** to try the refund path. Check **My bookings** and cancel a confirmed order before the start time.
+5. Sign in with the bootstrap admin and open **Manage**. Create an event, add the performers and description, edit details, increase capacity or remove a listing.
+
+![Three-dimensional view from behind the selected seat](docs/immersive.png)
+
+[Show details and reviews](docs/details.png) · [Cricket preview](docs/cricket.png) · [Checkout](docs/checkout.png)
 
 ![Seat map and perspective preview](docs/seats.png)
 
-The simulation uses twelve seats per row, two aisles, 1.1 m between rows and a 0.24 m riser. Seat coordinates determine the camera position, horizontal angle and distance to a stage or pitch. Actual venue geometry, obstructions and crowd height are unknown. [Mobile seat picker](docs/mobile.png)
+Three.js loads on demand and uses WebGL 2. On unsupported devices the seat map and checkout still work. The simulation uses twelve seats per row, two aisles, 1.1 m between rows and a 0.24 m riser. Seat coordinates determine the camera position, horizontal angle and distance to a stage or pitch. Actual venue geometry, obstructions and crowd height are unknown. [Mobile seat picker](docs/mobile.png)
 
 ![Confirmed ticket with cancellation control](docs/bookings.png)
 
@@ -56,6 +63,10 @@ Express 5 runs TypeScript directly on Node. PostgreSQL stores accounts, sessions
 | PUT /api/events/:id | Admin | Change one or more details. Capacity has a separate endpoint. |
 | POST /api/events/:id/add-seats | Admin | Increase capacity with `{"seats":50}` |
 | DELETE /api/events/:id | Admin | Archive a listing without confirmed tickets. Codes remain reserved. |
+| GET /api/preview/events/:id/reviews | Public | Anonymized reviews for a sample listing |
+| GET, PUT /api/events/:id/reviews | Signed in | Read community reviews or save a rating from 1 to 5 and a comment up to 800 characters |
+| POST /api/events/:id/holds | Signed in | Submit tickets, explicit seats and expectedPrice. Returns a two-minute hold ID and expiry. |
+| DELETE /api/events/:id/holds/:hold | Owner | Release a hold early |
 | POST /api/events/:id/book | Signed in | Send `{"tickets":2}` for first available seats or `{"tickets":2,"seats":[16,17],"expectedPrice":1499}` for B4 and B5 |
 | GET /api/bookings/me | Signed in | Confirmed and cancelled receipts for the current user |
 | POST /api/bookings/:id/cancel | Owner | Cancel the entire booking once before start |
@@ -69,6 +80,8 @@ Example event payload
   "venue": "Studio One, Pune",
   "category": "Music",
   "date": "2030-04-02T19:30:00+05:30",
+  "performers": "Amar Sen Quartet, Nina Vale",
+  "description": "Two live sets and a guest vocalist.",
   "price": 799.50,
   "seats": 96,
   "art": 5
@@ -85,7 +98,17 @@ Availability is capacity minus active claims. Cancellation checks ownership and 
 
 Clients may send an `Idempotency-Key` header per order. A repeat with the same owner, event, key and payload returns the receipt with HTTP 200. Changed payloads conflict. New orders return HTTP 201. Invalid input returns 400, missing authentication 401, insufficient access 403 and missing resources 404.
 
-Seat selection is a preview. The open picker polls every ten seconds and the server decides availability at confirmation. There is no payment or timed hold. Serializing writes per event keeps the cancellation and inventory rules simple. Popular events would eventually need shorter lock times, finer-grained seat allocation or admission control. See [PostgreSQL row locks](https://www.postgresql.org/docs/current/explicit-locking.html#LOCKING-ROWS) and the [Ticketmaster design discussion](https://www.hellointerview.com/learn/system-design/problem-breakdowns/ticketmaster).
+Seat selection is a preview. The open picker requests fresh data every 6.5 seconds. At checkout the server locks the event, checks the whole group and reserves every seat or rolls back. A replacement hold for the same account and event supersedes the earlier hold. Expired holds stop blocking inventory immediately. A later reservation reclaims their rows. Confirmation checks the owner, seats, price and expiry before converting a hold to claims in a single transaction. Direct quantity-only bookings remain available through the API and respect other customers' holds. Serializing writes per event keeps the cancellation and inventory rules simple. Popular events would eventually need shorter lock times, finer-grained seat allocation or admission control. See [PostgreSQL row locks](https://www.postgresql.org/docs/current/explicit-locking.html#LOCKING-ROWS) and the [Ticketmaster design discussion](https://www.hellointerview.com/learn/system-design/problem-breakdowns/ticketmaster).
+
+### Payments and refunds
+
+Checkout is a simulation. No payment details are collected, no gateway is contacted and no funds move. For a held order, pass the same seats, tickets, expectedPrice, holdId and payment (UPI, Card or Net banking) to the booking endpoint. The browser uses the hold ID as its retry key. A simulated post-debit failure (`simulateIssue: true`) returns 402, releases the seats and records one cancelled receipt. Both this case and cancellation of a priced ticket produce a simulated refund window of three to four weekdays from the Indian cancellation date. The estimate excludes weekends and does not model bank holidays. A pre-payment conflict incurs no charge or refund.
+
+### Cache and error handling
+
+Only fixed catalog reads use Redis. Guest samples and signed-in listings use separate keys with a 15-second expiry. A revision check prevents late reads from repopulating the cache after invalidation. Invalidation is asynchronous, so cached availability is advisory. The active picker bypasses Redis, and PostgreSQL alone decides whether a write succeeds. The `X-Catalog-Cache` response header reports HIT, MISS or BYPASS when configured.
+
+The API returns JSON errors. A simulated payment issue returns 402, oversized payloads 413 and unsupported encodings 415. Recognized database outages and lock timeouts return 503. Unexpected failures return 500 without exposing SQL. After a network error, check **My bookings** before starting another checkout.
 
 ## Verification
 
@@ -101,7 +124,7 @@ The tests start a temporary PostgreSQL server with a random password and overrid
 
 ## My AI Usage
 
-OpenAI Codex read the requirements, proposed the structure and wrote the application, tests, setup instructions and documentation. It ran the tests and inspected browser screenshots. OpenAI image generation produced the sample event artwork. The project direction included a seat-level preview, concurrent booking checks and hosted PostgreSQL.
+OpenAI Codex read the requirements, proposed the structure and wrote the application, tests, setup instructions and documentation. It ran the tests and inspected browser screenshots. OpenAI image generation produced the sample event artwork. Codex subsequently implemented the Three.js scene, hosted Redis caching, adjacent group selection, reviews and simulated checkout. Browser tests exercised an overlapping purchase and recovery with a second buyer. The project direction included a seat-level preview, concurrent booking checks and hosted PostgreSQL.
 
 The database choice changed during development. The first test fixture assumed SQLite. Switching to PostgreSQL made it possible to exercise row locking through pooled connections. The tests check observable outcomes, including a forced failure during claim insertion. Reviewing rendered screenshots also caught an offset between the simulated camera and the viewer, plus crowded mobile seat controls.
 
