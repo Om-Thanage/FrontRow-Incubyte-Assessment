@@ -65,10 +65,16 @@ export function holds(api: Router, db: Pool, now: () => number) {
         throw new Problem(409, "This event has started");
       // A replacement is atomic. A conflicting request leaves the previous hold intact.
       await client.query(
-        "DELETE FROM holds WHERE event_id=$1 AND (owner=$2 OR expires<=now())",
+        "DELETE FROM holds WHERE event_id=$1 AND owner=$2",
         [event.id, owner],
       );
       const seats = await allocate(client, event, input);
+      // Clean up after reading availability. A hold can expire while we wait
+      // for the event lock, so the transaction start time is too early.
+      await client.query(
+        "DELETE FROM holds WHERE event_id=$1 AND expires<=statement_timestamp()",
+        [event.id],
+      );
       const id = randomUUID();
       const { rows } = await client.query(
         `INSERT INTO holds(event_id,seat,owner,hold_id,expires)
