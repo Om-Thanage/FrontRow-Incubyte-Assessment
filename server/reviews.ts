@@ -17,7 +17,8 @@ export function readReviews(db: Pool, preview = false): RequestHandler {
     );
     if (!event.rowCount) throw new Problem(404, "Show not found");
     const { rows } = await db.query(
-      `SELECT rating,comment,updated_at AS "updatedAt",coalesce(owner=$2,false) AS mine FROM reviews WHERE event_id=$1 ORDER BY updated_at DESC`,
+      `SELECT rating,comment,updated_at AS "updatedAt",coalesce(owner=$2,false) AS mine,false AS sample FROM reviews WHERE event_id=$1
+       UNION ALL SELECT rating,comment,updated_at,false,true FROM sample_reviews WHERE event_id=$1 ORDER BY "updatedAt" DESC`,
       [eventId, res.locals.user?.id],
     );
     res.json(rows);

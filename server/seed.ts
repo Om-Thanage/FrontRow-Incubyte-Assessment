@@ -49,6 +49,36 @@ const lineup = {
     "A quartet, a guest vocalist and two sets of late-night jazz.",
   ],
 };
+const notes = {
+  ECHO: [
+    "The Low Tides sounded brilliant on the last tour. Worth arriving for the opener.",
+    "I could see both guitarists from the centre aisle last time.",
+  ],
+  NOVA: [
+    "DJ Ira’s closing set was the highlight of my last night here.",
+    "The back of the floor had room to dance and clear sound.",
+  ],
+  HA: [
+    "Asha’s crowd work had our entire row laughing.",
+    "The room feels intimate even from the last row.",
+  ],
+  T20: [
+    "The evening light over the pitch is beautiful. Leave time for the gate queue.",
+    "We had a clear view of the boundary from the side stands.",
+  ],
+  RED: [
+    "The percussion carried the whole second act when I saw this company.",
+    "I prefer a few rows back to see the full choreography.",
+  ],
+  PRISM: [
+    "Leena’s last installation rewarded a second walk through.",
+    "The projection work was stunning. A little intense near the speakers.",
+  ],
+  BLUE: [
+    "Loved the interplay between the sax and piano at the quartet’s last set.",
+    "Nina’s quieter songs were the highlight for me.",
+  ],
+};
 export async function seed(pool: Pool) {
   await transaction(pool, async (client) => {
     for (const [code, name, venue, category, price, art, days] of samples) {
@@ -78,6 +108,13 @@ export async function seed(pool: Pool) {
       await client.query(
         "UPDATE events SET performers=$2,description=$3 WHERE sample AND code=$1 AND performers='' AND description=''",
         [code, ...lineup[code]],
+      );
+      await client.query(
+        `INSERT INTO sample_reviews(event_id,slot,rating,comment,updated_at)
+        SELECT id,n,6-n,review,now()-n*interval '1 day' FROM events
+        CROSS JOIN (VALUES (1,$2::text),(2,$3::text)) r(n,review)
+        WHERE sample AND code=$1 ON CONFLICT DO NOTHING`,
+        [code, ...notes[code]],
       );
     }
   });

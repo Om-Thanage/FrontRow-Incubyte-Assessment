@@ -26,6 +26,8 @@ const zones = z
     "Use a distinct name for each standing zone.",
   );
 export type Zone = z.infer<typeof zones>[number];
+export const reserved = (event: { access_rows: number }, n: number) =>
+  n <= event.access_rows * 12 && (n - 1) % 12 < 2;
 
 export function publicListing(row: {
   zones: Zone[];
@@ -65,6 +67,18 @@ const fields = z.object({
   date: z.iso.datetime({ offset: true }),
   price,
   zones: zones.optional(),
+  accessRows: z.int().min(0).max(834).optional(),
+  waitingRoom: z.boolean().optional(),
+  batchSize: z.int().min(1).max(500).optional(),
+  spotify: z
+    .string()
+    .trim()
+    .regex(
+      /^(?:https:\/\/open\.spotify\.com\/artist\/[A-Za-z0-9]{22}(?:\?[^\s]*)?)?$/,
+      "Paste a Spotify artist link",
+    )
+    .max(400)
+    .optional(),
   art: z.int().min(-1).max(5).optional(),
   performers: z.string().trim().max(350).optional(),
   description: z.string().trim().max(1800).optional(),
@@ -130,9 +144,11 @@ export function events(api: Router, db: Pool, now: () => number) {
   });
   api.post("/events", adminOnly, async (req, res) => {
     const e = fields.extend({ seats: capacity }).parse(req.body);
+    if ((e.accessRows ?? 0) * 12 - 10 > e.seats)
+      throw new Problem(400, "Each accessible row needs at least two seats.");
     const result = await transaction(db, async (client) => {
       const { rows } = await client.query(
-        "INSERT INTO events(code,name,venue,category,date,price,seats,art,performers,description,zones) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id",
+        "INSERT INTO events(code,name,venue,category,date,price,seats,art,performers,description,zones,access_rows,waiting_room,batch_size,spotify) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING id",
         [
           e.code,
           e.name,
@@ -145,6 +161,10 @@ export function events(api: Router, db: Pool, now: () => number) {
           e.performers ?? "",
           e.description ?? "",
           JSON.stringify(e.zones ?? []),
+          e.accessRows ?? 0,
+          e.waitingRoom ?? false,
+          e.batchSize ?? 10,
+          e.spotify ?? "",
         ],
       );
       return details(client, rows[0].id);
@@ -156,6 +176,29 @@ export function events(api: Router, db: Pool, now: () => number) {
     res.json(
       await transaction(db, async (client) => {
         const existing = await lockEvent(client, req.params.id);
+        if (
+          changes.accessRows !== undefined &&
+          changes.accessRows !== existing.access_rows
+        ) {
+          if (changes.accessRows * 12 - 10 > existing.seats)
+            throw new Problem(
+              400,
+              "Each accessible row needs at least two seats.",
+            );
+          if (
+            (await details(client, existing.id)).taken.some(
+              (n: number) => n <= blockSize,
+            )
+          )
+            throw new Problem(
+              409,
+              "Change accessible rows before the first seat is held or booked.",
+            );
+        }
+        if (changes.waitingRoom === false && existing.waiting_room)
+          await client.query("DELETE FROM admissions WHERE event_id=$1", [
+            existing.id,
+          ]);
         if (changes.zones) {
           const current = publicListing(await details(client, existing.id));
           for (const [i, zone] of current.zones.entries()) {
@@ -175,7 +218,7 @@ export function events(api: Router, db: Pool, now: () => number) {
         }
         const e = { ...existing, ...changes };
         await client.query(
-          "UPDATE events SET code=$2,name=$3,venue=$4,category=$5,date=$6,price=$7,art=$8,performers=$9,description=$10,zones=$11 WHERE id=$1",
+          "UPDATE events SET code=$2,name=$3,venue=$4,category=$5,date=$6,price=$7,art=$8,performers=$9,description=$10,zones=$11, access_rows=$12, waiting_room=$13,batch_size=$14,spotify=$15,next_draw=CASE WHEN $13 THEN next_draw END WHERE id=$1",
           [
             e.id,
             e.code,
@@ -188,6 +231,10 @@ export function events(api: Router, db: Pool, now: () => number) {
             e.performers,
             e.description,
             JSON.stringify(e.zones),
+            e.accessRows ?? existing.access_rows,
+            e.waitingRoom ?? existing.waiting_room,
+            e.batchSize ?? existing.batch_size,
+            e.spotify ?? existing.spotify,
           ],
         );
         return publicListing(await details(client, e.id));

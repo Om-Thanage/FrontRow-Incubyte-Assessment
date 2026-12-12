@@ -3,8 +3,10 @@ import type { Router } from "express";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { Problem } from "./problem.ts";
-import { blockSize, lockEvent, type Zone } from "./events.ts";
+import { blockSize, lockEvent, reserved, type Zone } from "./events.ts";
+import { promote } from "./waitlist.ts";
 import { transaction } from "./db.ts";
+import { requireAdmission } from "./queue.ts";
 
 export const order = z.object({
   tickets: z
@@ -17,10 +19,19 @@ export const order = z.object({
   holdId: z.uuid("Invalid checkout ID").optional(),
   payment: z.enum(["UPI", "Card", "Net banking"]).optional(),
   simulateIssue: z.boolean().optional(),
+  accessible: z.boolean().optional(),
 });
 
 type Selection = z.infer<typeof order>;
-type Inventory = { id: string; seats: number; price: string; zones: Zone[] };
+export type Inventory = {
+  id: string;
+  seats: number;
+  price: string;
+  zones: Zone[];
+  access_rows: number;
+  waiting_room: boolean;
+  date: Date;
+};
 function section(event: Inventory, input: Selection) {
   if (input.zone) {
     if (input.seats)
@@ -47,6 +58,19 @@ export async function allocate(
 ) {
   const { tickets, seats, expectedPrice } = input;
   const { capacity, price, offset } = section(event, input);
+  if (seats?.some((n) => reserved(event, n))) {
+    if (
+      !input.accessible ||
+      seats.some(
+        (n) =>
+          reserved(event, n) && (n - 1) % 12 === 1 && !seats.includes(n - 1),
+      )
+    )
+      throw new Problem(
+        400,
+        "Select accessible seating and include the wheelchair space with its companion seat.",
+      );
+  }
   if (expectedPrice !== undefined && expectedPrice !== price)
     throw new Problem(409, "Price changed. Review your total again.");
   if (
@@ -74,27 +98,39 @@ export async function allocate(
     );
   if (seats) return { seats, price };
   const free: number[] = [];
-  for (let i = offset + 1; free.length < tickets; i++)
-    if (!taken.has(i)) free.push(i);
+  for (let i = offset + 1; free.length < tickets && i <= offset + capacity; i++)
+    if (!taken.has(i) && !reserved(event, i)) free.push(i);
+  if (free.length < tickets)
+    throw new Problem(
+      409,
+      "Only designated accessible spaces remain. Choose a seat on the map.",
+    );
   return { seats: free, price };
 }
 
 export function holds(api: Router, db: Pool, now: () => number) {
   api.post("/events/:id/holds", async (req, res) => {
     const input = order
-      .pick({ tickets: true, seats: true, expectedPrice: true, zone: true })
+      .pick({
+        tickets: true,
+        seats: true,
+        expectedPrice: true,
+        zone: true,
+        accessible: true,
+      })
       .refine((i) => !!i.zone || !!i.seats, "Select seats or a standing zone.")
       .parse(req.body);
     const owner = res.locals.user.id;
     const result = await transaction(db, async (client) => {
       const event = await lockEvent(client, req.params.id);
+      await requireAdmission(client, event, owner);
       if (event.date.getTime() <= now())
         throw new Problem(409, "This event has started");
       // A replacement is atomic. A conflicting request leaves the previous hold intact.
-      await client.query("DELETE FROM holds WHERE event_id=$1 AND owner=$2", [
-        event.id,
-        owner,
-      ]);
+      await client.query(
+        "DELETE FROM holds WHERE event_id=$1 AND owner=$2 AND kind='regular'",
+        [event.id, owner],
+      );
       const { seats, price } = await allocate(client, event, input);
       // Clean up after reading availability. A hold can expire while we wait
       // for the event lock, so the transaction start time is too early.
@@ -104,14 +140,15 @@ export function holds(api: Router, db: Pool, now: () => number) {
       );
       const id = randomUUID();
       const { rows } = await client.query(
-        `INSERT INTO holds(event_id,seat,owner,hold_id,expires)
-     SELECT $1,unnest($2::int[]),$3,$4,statement_timestamp()+interval '2 minutes' RETURNING expires`,
-        [event.id, seats, owner, id],
+        `INSERT INTO holds(event_id,seat,owner,hold_id,expires,zone,price)
+     SELECT $1,unnest($2::int[]),$3,$4,statement_timestamp()+interval '2 minutes',$5,$6 RETURNING expires`,
+        [event.id, seats, owner, id, input.zone ?? null, price],
       );
       return {
         id,
         seats: input.zone ? [] : seats,
         tickets: input.tickets,
+        accessible: seats.some((n) => reserved(event, n)),
         zone: input.zone,
         expires: rows[0].expires,
         price,
@@ -124,9 +161,10 @@ export function holds(api: Router, db: Pool, now: () => number) {
     await transaction(db, async (client) => {
       const event = await lockEvent(client, req.params.id);
       await client.query(
-        "DELETE FROM holds WHERE hold_id=$1 AND event_id=$2 AND owner=$3",
+        "DELETE FROM holds WHERE hold_id=$1 AND event_id=$2 AND owner=$3 AND kind<>'split'",
         [hold, event.id, res.locals.user.id],
       );
+      if (event.date.getTime() > now()) await promote(client, event);
     });
     res.json({ ok: true });
   });
@@ -143,7 +181,7 @@ export async function consumeHold(
     return;
   }
   const { rows } = await client.query(
-    "DELETE FROM holds WHERE hold_id=$1 AND event_id=$2 AND owner=$3 AND expires>statement_timestamp() RETURNING seat",
+    "DELETE FROM holds WHERE hold_id=$1 AND event_id=$2 AND owner=$3 AND kind<>'split' AND expires>statement_timestamp() RETURNING seat",
     [input.holdId, event.id, owner],
   );
   const seats = new Set(input.seats);

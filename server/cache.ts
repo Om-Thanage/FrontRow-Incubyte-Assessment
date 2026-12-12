@@ -25,13 +25,13 @@ export function catalogCache(
   command: Command | undefined,
   now: () => number,
 ): RequestHandler {
-  const version = "frontrow:v3:revision";
-  const preview = "frontrow:v3:preview",
-    events = "frontrow:v3:events";
+  const version = "frontrow:v4:revision";
+  const preview = "frontrow:v4:preview",
+    events = "frontrow:v4:events";
   return async (req, res, next) => {
     if (!command) return next();
     if (req.method !== "GET") {
-      if (/^\/(events|bookings)(\/|$)/.test(req.path))
+      if (/^\/(events|bookings|groups)(\/|$)/.test(req.path))
         res.on("finish", () => {
           if (res.statusCode < 300 || res.statusCode === 402)
             void command([

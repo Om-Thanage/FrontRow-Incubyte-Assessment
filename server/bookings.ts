@@ -1,4 +1,4 @@
-import type { Pool, PoolClient } from "pg";
+import type { Pool } from "pg";
 import type { Router } from "express";
 import { z } from "zod";
 import { transaction } from "./db.ts";
@@ -7,17 +7,17 @@ import { Problem } from "./problem.ts";
 
 import { allocate, consumeHold, order, refundWindow } from "./checkout.ts";
 
-async function receipt(client: PoolClient, id: string) {
-  return (await client.query("SELECT * FROM receipts WHERE id=$1", [id]))
-    .rows[0];
-}
+import { receipt, issue } from "./tickets.ts";
+import { requireAdmission } from "./queue.ts";
+import { promote } from "./waitlist.ts";
 
 export function bookings(api: Router, db: Pool, now: () => number) {
   api.get("/bookings/me", async (_req, res) => {
     res.json(
       (
         await db.query(
-          'SELECT * FROM receipts WHERE owner=$1 ORDER BY "bookedAt" DESC',
+          `SELECT r.*, (r.owner<>$1) AS transferred FROM receipts r JOIN bookings b USING(id)
+           WHERE r.owner=$1 OR b.payer=$1 ORDER BY "bookedAt" DESC`,
           [res.locals.user.id],
         )
       ).rows,
@@ -41,12 +41,12 @@ export function bookings(api: Router, db: Pool, now: () => number) {
       if (key) {
         const prior = (
           await client.query(
-            "SELECT id,payload FROM bookings WHERE owner=$1 AND event_id=$2 AND retry_key=$3",
+            "SELECT id,payload,owner FROM bookings WHERE coalesce(payer,owner)=$1 AND event_id=$2 AND coalesce(original_key,retry_key)=$3",
             [owner, event.id, key],
           )
         ).rows[0];
         if (prior) {
-          if (prior.payload !== payload)
+          if (prior.payload !== payload || prior.owner !== owner)
             throw new Problem(
               409,
               "This request key was already used for a different order",
@@ -54,41 +54,34 @@ export function bookings(api: Router, db: Pool, now: () => number) {
           return { status: 200, body: await receipt(client, prior.id) };
         }
       }
+      if (!input.holdId) await requireAdmission(client, event, owner);
       await consumeHold(client, event, owner, input);
       const { seats, price } = await allocate(client, event, input);
       const time = now();
       if (event.date.getTime() <= time)
         throw new Problem(409, "This event has started");
-      const booking = (
-        await client.query(
-          `INSERT INTO bookings(owner,event_id,tickets,seats,unit_price,booked_at,retry_key,payload,payment,zone)
-      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,
-          [
-            owner,
-            event.id,
-            input.tickets,
-            seats,
-            price,
-            new Date(time),
-            key,
-            payload,
-            input.payment ?? null,
-            input.zone ?? null,
-          ],
-        )
-      ).rows[0];
+      const bookingId = await issue(
+        client,
+        owner,
+        event.id,
+        seats,
+        price,
+        input.zone ?? null,
+        time,
+        input.payment ?? null,
+        key,
+        payload,
+        input.simulateIssue,
+      );
       if (input.simulateIssue) {
         await client.query(
           "UPDATE bookings SET status='cancelled',refund_from=$2,refund_by=$3 WHERE id=$1",
-          [booking.id, ...refundWindow(time)],
+          [bookingId, ...refundWindow(time)],
         );
-        return { status: 402, body: await receipt(client, booking.id) };
+        await promote(client, event);
+        return { status: 402, body: await receipt(client, bookingId) };
       }
-      await client.query(
-        "INSERT INTO claims(event_id,seat,booking) SELECT $1,unnest($2::int[]),$3",
-        [event.id, seats, booking.id],
-      );
-      return { status: 201, body: await receipt(client, booking.id) };
+      return { status: 201, body: await receipt(client, bookingId) };
     });
     if (input.simulateIssue)
       return void res.status(402).json({
@@ -105,14 +98,17 @@ export function bookings(api: Router, db: Pool, now: () => number) {
       if (booking.owner !== res.locals.user.id)
         throw new Problem(403, "This booking belongs to another account");
       const event = await lockEvent(client, booking.eventId);
+      if ((await receipt(client, id)).owner !== res.locals.user.id)
+        throw new Problem(403, "This ticket was transferred.");
       if (event.date.getTime() <= now())
         throw new Problem(409, "This event has started");
       const changed = await client.query(
-        "UPDATE bookings SET status='cancelled',refund_from=$2,refund_by=$3 WHERE id=$1 AND status='confirmed'",
+        "UPDATE bookings SET status='cancelled',listed=false,refund_from=$2,refund_by=$3 WHERE id=$1 AND status='confirmed'",
         [id, ...(booking.total > 0 ? refundWindow(now()) : [null, null])],
       );
       if (!changed.rowCount) throw new Problem(409, "Already cancelled");
       await client.query("DELETE FROM claims WHERE booking=$1", [id]);
+      await promote(client, event);
       return receipt(client, id);
     });
     res.json(result);

@@ -8,6 +8,10 @@ import { Problem } from "./problem.ts";
 import { catalogCache, upstash } from "./cache.ts";
 import { holds } from "./checkout.ts";
 import { readReviews, reviews } from "./reviews.ts";
+import { queue } from "./queue.ts";
+import { waitlist } from "./waitlist.ts";
+import { exchange } from "./exchange.ts";
+import { groups } from "./groups.ts";
 
 export async function createApp(
   db: Pool,
@@ -35,6 +39,18 @@ export async function createApp(
   });
   await auth(api, db, now, admin);
   api.use(cached);
+  api.use((req, res, next) => {
+    if (req.method !== "GET" && !req.path.endsWith("/reviews"))
+      res.on("finish", () => {
+        if (res.statusCode < 300 || res.statusCode === 402)
+          app.locals.publish?.();
+      });
+    next();
+  });
+  queue(api, db, now);
+  groups(api, db, now);
+  exchange(api, db, now);
+  waitlist(api, db, now);
   holds(api, db, now);
   reviews(api, db);
   events(api, db, now);

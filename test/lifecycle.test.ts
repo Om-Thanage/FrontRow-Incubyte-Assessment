@@ -2,6 +2,64 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { catalog } from "./catalog.ts";
 import { credentials, admin } from "./fixture.ts";
+import { processDue } from "../server/waitlist.ts";
+
+test("the background worker draws a batch and rolls an expired standing offer to the next fan", async (t) => {
+  const { request: r, fan, staff, path, db } = await catalog(t);
+  await r(
+    path,
+    { zones: [{ name: "Pit", capacity: 1, price: 750 }] },
+    staff,
+    "PUT",
+  );
+  const event = (await r(path + "/book", { zone: "Pit", tickets: 1 }, fan))
+    .data;
+  await r(path + "/waitlist", { zone: "Pit" }, staff);
+  await r(path + "/waitlist", { zone: "Pit" }, fan);
+  await r("/bookings/" + event.id + "/cancel", {}, fan);
+  const activity = () => r("/activity", undefined, fan);
+  assert.equal((await activity()).data.offers.length, 0);
+  await db.query("UPDATE holds SET expires=now()-interval '1 second'");
+  await r(path, { waitingRoom: true }, staff, "PUT");
+  await r(path + "/queue", {}, staff);
+  await db.query("UPDATE events SET next_draw=now()-interval '1 second'");
+  assert.ok(await processDue(db));
+  assert.ok((await r(path + "/queue", undefined, staff)).data.until);
+  const offer = (await activity()).data.offers[0];
+  assert.equal(offer.zone, "Pit");
+  assert.equal(
+    (
+      await r(
+        path + "/book",
+        { zone: "Pit", tickets: 1, holdId: offer.id },
+        fan,
+      )
+    ).status,
+    201,
+  );
+});
+
+test("paid split shares stay private, can be resold at face value, and show up in listings", async (t) => {
+  const { request: r, fan, staff, path } = await catalog(t);
+  const hold = await r(path + "/holds", { seats: [2, 3], tickets: 2 }, fan);
+  const id = hold.data.id;
+  await r(path + "/groups", { holdId: id }, fan);
+  const url = "/groups/" + id;
+  const paid = await r(url + "/pay", { share: 1 }, fan);
+  const guest = await r(url, undefined, staff);
+  assert.equal(guest.data.shares[0].paid, true);
+  assert.equal(guest.data.shares[0].mine, false);
+  assert.equal(guest.data.shares[1].available, true);
+  assert.equal(guest.data.leader, false);
+  const order = "/bookings/" + paid.data.id;
+  await r(order + "/listing", { listed: true }, fan);
+  const available = (await r(path + "/resale", undefined, staff)).data;
+  assert.equal(available.length, 1);
+  assert.equal(available[0].owner, undefined);
+  assert.equal((await r(order + "/buy", { total: 1 }, staff)).status, 409);
+  await r(order + "/listing", { listed: false }, fan);
+  assert.equal((await r(path + "/resale", undefined, staff)).data.length, 0);
+});
 
 test("flexible checkout confirms one payer once and releases unpaid seats", async (t) => {
   const { request: r, path, fan, staff, list } = await catalog(t);
