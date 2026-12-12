@@ -20,6 +20,7 @@ CREATE TABLE IF NOT EXISTS events (
  price numeric(10,2) NOT NULL CHECK(price>=0),
  seats integer NOT NULL CHECK(seats BETWEEN 0 AND 10000),
  deleted boolean NOT NULL DEFAULT false,
+ sample boolean NOT NULL DEFAULT false,
  art integer NOT NULL DEFAULT 4
 );
 CREATE INDEX IF NOT EXISTS upcoming ON events(date) WHERE NOT deleted;

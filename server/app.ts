@@ -16,6 +16,13 @@ export async function createApp(db: Pool, now = Date.now, admin?: Login) {
     res.set("Cache-Control", "no-store");
     next();
   });
+  api.get("/preview", async (_req, res) => {
+    const result = await db.query(
+      "SELECT * FROM catalog WHERE date>$1 AND id IN (SELECT id FROM events WHERE sample) ORDER BY date,id",
+      [new Date(now())],
+    );
+    res.json(result.rows);
+  });
   await auth(api, db, now, admin);
   events(api, db, now);
   bookings(api, db, now);
