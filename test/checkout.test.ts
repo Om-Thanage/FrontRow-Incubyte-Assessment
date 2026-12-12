@@ -1,0 +1,103 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { catalog } from "./catalog.ts";
+import { credentials } from "./fixture.ts";
+
+test("two groups of five compete for the same row and only one can pay", async (t) => {
+  const { add, request, fan, db } = await catalog(t);
+  const other = (
+    await request("/auth/register", {
+      ...credentials,
+      email: "other@example.test",
+    })
+  ).data.token;
+  const { data: e } = await add({ code: "GROUP", seats: 12 });
+  const path = "/events/" + e.id;
+  const orders = [
+    [4, 5, 6, 7, 8],
+    [5, 6, 7, 8, 9],
+  ].map((seats) => ({ tickets: 5, seats, expectedPrice: e.price }));
+  const users = [fan, other];
+  const attempts = await Promise.all(
+    orders.map((order, i) => request(path + "/holds", order, users[i])),
+  );
+  assert.deepEqual(attempts.map((a) => a.status).sort(), [201, 409]);
+  const i = attempts.findIndex((a) => a.status === 201);
+  const holdId = attempts[i].data.id;
+  assert.equal(
+    (await request(path + "/book", orders[1 - i], users[1 - i])).status,
+    409,
+  );
+  assert.equal(
+    (await request(path + "/book", { ...orders[i], holdId }, users[1 - i]))
+      .status,
+    409,
+  );
+  assert.equal(
+    (await request(path + "/book", { ...orders[1 - i], holdId }, users[i]))
+      .status,
+    409,
+  );
+  const pay = () =>
+    request(
+      path + "/book",
+      { ...orders[i], holdId },
+      users[i],
+      "POST",
+      "purchase",
+    );
+  assert.equal((await pay()).status, 201);
+  assert.equal((await pay()).status, 200);
+  const current = (await db.query("SELECT * FROM catalog WHERE id=$1", [e.id]))
+    .rows[0];
+  assert.equal(current.available, 7);
+  assert.deepEqual(current.taken, orders[i].seats);
+});
+
+test("stale groups of three and four leave the remaining seats untouched", async (t) => {
+  const { request, fan, path, list, staff } = await catalog(t);
+  await request(path + "/add-seats", { seats: 8 }, staff);
+  await request(path + "/book", { tickets: 1, seats: [6] }, staff);
+  for (const group of [
+    [4, 5, 6],
+    [5, 6, 7, 8],
+  ]) {
+    const conflict = await request(
+      path + "/holds",
+      { tickets: group.length, seats: group },
+      fan,
+    );
+    assert.equal(conflict.status, 409);
+    assert.deepEqual((await list())[0].taken, [6]);
+  }
+});
+test("abandoned and expired checkouts release the complete group", async (t) => {
+  const { request, fan, path, db, list } = await catalog(t);
+  const order = { tickets: 3, seats: [1, 2, 3] };
+  const reserve = () => request(path + "/holds", order, fan);
+  const first = await reserve();
+  assert.equal(first.status, 201);
+  assert.equal((await list())[0].available, 1);
+  await request(path + "/holds/" + first.data.id, undefined, fan, "DELETE");
+  assert.equal((await list())[0].available, 4);
+  const second = await reserve();
+  await db.query("UPDATE holds SET expires=now()-interval '1 second'");
+  assert.equal((await list())[0].available, 4);
+  assert.equal(
+    (await request(path + "/book", { ...order, holdId: second.data.id }, fan))
+      .status,
+    409,
+  );
+});
+test("cancelled tickets receive a simulated refund window skipping weekends", async (t) => {
+  const { request, fan, path } = await catalog(t);
+  const b = (await request(path + "/book", { tickets: 2 }, fan)).data;
+  const cancel = await request("/bookings/" + b.id + "/cancel", {}, fan);
+  assert.equal(cancel.status, 200);
+  assert.equal(cancel.data.refundFrom, "2030-02-06");
+  assert.equal(cancel.data.refundBy, "2030-02-07");
+  assert.equal(
+    (await request("/bookings/me", undefined, fan)).data[0].refundBy,
+    "2030-02-07",
+  );
+});
