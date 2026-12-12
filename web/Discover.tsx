@@ -108,13 +108,13 @@ export function Discover({ shows, search, clear, choose, details }: Props) {
               </span>
             </div>
             <div className="flex gap-6 items-center mt-7">
-              <button
-                className="primary"
-                disabled={closed(hero)}
-                onClick={() => choose(hero)}
-              >
+              <button className="primary" onClick={() => choose(hero)}>
                 <Ticket />
-                {closed(hero) ? "Unavailable" : "Book tickets"}
+                {closed(hero)
+                  ? "Waitlist"
+                  : hero.waitingRoom
+                    ? "Waiting room"
+                    : "Book tickets"}
               </button>
               <b className="heroPrice">
                 {priceLabel(hero)} <small>/ ticket</small>
@@ -223,12 +223,8 @@ export function Discover({ shows, search, clear, choose, details }: Props) {
                 <b>
                   {priceLabel(e)} <small>/ ticket</small>
                 </b>
-                <button
-                  className="book"
-                  onClick={() => choose(e)}
-                  disabled={closed(e)}
-                >
-                  {closed(e) ? (e.available ? "Started" : "Sold out") : "Book"}
+                <button className="book" onClick={() => choose(e)}>
+                  {closed(e) ? "Waitlist" : e.waitingRoom ? "Queue" : "Book"}
                   <ArrowUpRight size={17} />
                 </button>
               </div>

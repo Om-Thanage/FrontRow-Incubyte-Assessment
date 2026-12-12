@@ -1,0 +1,173 @@
+.party {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-lg);
+  max-width: 640px;
+  margin: 32px auto 80px;
+  padding: 32px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  border-radius: 22px;
+}
+.partyTitle {
+  display: grid;
+  gap: var(--space-xs);
+}
+.partyTitle h2 {
+  margin: 0;
+}
+.partyFooter {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-md);
+  justify-items: start;
+}
+.partyFooter [role="status"] {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  padding: var(--space-sm) var(--space-md);
+  background: #d0ff4a0c;
+  border: 1px solid #d0ff4a36;
+  color: var(--lime);
+  border-radius: 12px;
+  width: 100%;
+}
+.partyFooter svg {
+  flex-shrink: 0;
+}
+.partyFooter [role="alert"] {
+  margin: 0;
+}
+.party .splitBox {
+  margin: 0;
+}
+.party .splitBox input {
+  text-overflow: ellipsis;
+}
+.party .splitBox b,
+.shareList b {
+  font-size: var(--text-body);
+  line-height: 1.5;
+}
+.shareList {
+  border-block: 1px solid var(--line);
+}
+.shareList .passLine {
+  min-height: 64px;
+  padding: var(--space-xs) 0;
+  overflow-wrap: anywhere;
+}
+.shareList .passLine:first-child {
+  border-top: 0;
+}
+.party :is(.chip, .primary),
+.splitBox :is(.chip, .primary),
+.ticketActions .chip {
+  font-size: var(--text-label);
+  min-height: 44px;
+  line-height: 1.4;
+  padding: var(--space-xs) var(--space-md);
+  white-space: normal;
+}
+.party :is(p, small, label, .passLine span),
+.splitBox :is(small, label, p),
+.entry small {
+  font-size: var(--text-label);
+  line-height: 1.5;
+}
+.splitBox input,
+.party .link {
+  font-variant-numeric: tabular-nums;
+}
+.splitBox + .back {
+  margin-top: 0;
+}
+.entry.pass p + p,
+.entry.pass small + p {
+  margin-top: var(--space-xs);
+}
+.entry.pass small {
+  display: block;
+  margin-top: var(--space-xs);
+}
+@media (max-width: 620px) {
+  .party {
+    padding: var(--space-md);
+    margin: var(--space-md) auto 48px;
+    gap: var(--space-md);
+  }
+  .partyFooter .chip {
+    width: 100%;
+  }
+  .partyTitle h2 {
+    font-size: var(--text-title);
+  }
+}
+.splitBox {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-sm);
+  padding: var(--space-md);
+  margin: var(--space-md) 0;
+  border: 1px solid #ffffff1f;
+  border-radius: 16px;
+  background: #ffffff04;
+  overflow-wrap: anywhere;
+}
+.splitBox progress {
+  width: 100%;
+  height: 8px;
+  accent-color: var(--lime);
+  border-radius: 12px;
+  overflow: hidden;
+}
+progress::-webkit-progress-bar {
+  background: #383a40;
+}
+progress::-webkit-progress-value {
+  background: var(--lime);
+}
+.passLine {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  padding: var(--space-sm) 0;
+  border-top: 1px solid var(--line);
+}
+.passLine .link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.map details {
+  padding: var(--space-sm) 0;
+  font-size: 14px;
+}
+.map summary {
+  color: var(--lime);
+  cursor: pointer;
+  font-weight: 650;
+}
+.map .tools {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-sm);
+  padding: var(--space-sm) 0;
+}
+.map .seatRow .accessible:not([aria-pressed="true"]) {
+  color: #a6dcff;
+  border: 1px solid #729eb9;
+}
+.map .seatRow .accessible[disabled] {
+  opacity: 0.45;
+}
+.ticketActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: var(--space-md);
+}

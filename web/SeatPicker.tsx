@@ -16,7 +16,7 @@ import { Modal } from "./controls";
 
 import { Sightline } from "./Sightline";
 import { Checkout, type Hold } from "./Checkout";
-import { together } from "./layout";
+import { together, accessType, recommend } from "./layout";
 
 type Props = {
   show: Show;
@@ -50,6 +50,15 @@ export function SeatPicker({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const taken = new Set(show.taken);
+  const [accessible, setAccessible] = useState(false);
+  const [size, setSize] = useState(2);
+  const [budget, setBudget] = useState(String(show.price * 2));
+  const [angle, setAngle] = useState(20);
+  const blocked = new Set(taken);
+  for (let i = 0; i < show.accessRows; i++) {
+    blocked.add(i * columns + 1);
+    blocked.add(i * columns + 2);
+  }
   const rows = Math.ceil(show.seats / columns);
   const [block, setBlock] = useState(0);
   const firstRow = block * 8;
@@ -66,7 +75,7 @@ export function SeatPicker({
     if (next.length) setView(next.at(-1)!);
   }
   function group(size: number) {
-    const result = together(show.seats, taken, size, seats[0] ?? view);
+    const result = together(show.seats, blocked, size, seats[0] ?? view);
     if (!result.length) {
       setError(
         "No uninterrupted block of " +
@@ -86,7 +95,12 @@ export function SeatPicker({
         await api<Hold>("/events/" + show.id + "/holds", {
           ...(floor
             ? { tickets, zone: zone?.name, expectedPrice: zone?.price }
-            : { tickets: seats.length, seats, expectedPrice: show.price }),
+            : {
+                tickets: seats.length,
+                seats,
+                expectedPrice: show.price,
+                accessible,
+              }),
         }),
       );
     } catch (err) {
@@ -264,6 +278,89 @@ export function SeatPicker({
                 </button>
               ))}
             </div>
+            <details>
+              <summary>Find seats by budget &amp; viewing angle</summary>
+              <div className="tools">
+                <label>
+                  Group size
+                  <select
+                    value={size}
+                    onChange={(e) => setSize(+e.target.value)}
+                  >
+                    {[1, 2, 3, 4, 5, 6].map((n) => (
+                      <option key={n}>{n}</option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Total budget (₹)
+                  <input
+                    type="number"
+                    min="0"
+                    value={budget}
+                    onChange={(e) => setBudget(e.target.value)}
+                  />
+                </label>
+                <label>
+                  Max offset · {angle}°
+                  <input
+                    type="range"
+                    min="1"
+                    max="35"
+                    value={angle}
+                    onChange={(e) => setAngle(+e.target.value)}
+                  />
+                </label>
+                <button
+                  className="chip"
+                  disabled={busy}
+                  onClick={() => {
+                    const result = recommend(
+                      show.seats,
+                      blocked,
+                      size,
+                      show.price,
+                      Number(budget),
+                      angle,
+                      show.category === "Sports",
+                    );
+                    if (!result.length) {
+                      setError(
+                        "No standard block fits. Try a wider angle, smaller group or larger budget.",
+                      );
+                      return;
+                    }
+                    select(result);
+                    setBlock(Math.floor((result[0] - 1) / (8 * columns)));
+                  }}
+                >
+                  Recommend
+                </button>
+              </div>
+              <small>
+                Ranks adjacent seats by distance and the widest viewing angle in
+                your group.
+              </small>
+            </details>
+            {!!show.accessRows && (
+              <>
+                <label className="issueToggle">
+                  <input
+                    type="checkbox"
+                    checked={accessible}
+                    onChange={(e) => {
+                      setAccessible(e.target.checked);
+                      select([]);
+                    }}
+                  />
+                  Accessible seating
+                </label>
+                <small>
+                  ♿ Wheelchair space · C Companion. Choose the space first.
+                  Both tickets stay on one booking.
+                </small>
+              </>
+            )}
             <div className="stage">
               {show.category === "Sports" ? "Pitch" : "Stage"}
             </div>
@@ -289,34 +386,45 @@ export function SeatPicker({
                     <small>{rowName(row)}</small>
                     {Array.from({ length: columns }, (_, c) => {
                       const n = row * columns + c + 1;
+                      const kind = accessType(n, show.accessRows);
                       return n > show.seats ? (
                         <span key={n} />
                       ) : (
                         <button
                           key={n}
-                          aria-label={"Seat " + seatLabel(n)}
+                          aria-label={(kind || "Seat") + " " + seatLabel(n)}
                           aria-pressed={seats.includes(n)}
                           className={
                             seats.includes(n) && taken.has(n)
                               ? "lost"
                               : show.held.includes(n)
                                 ? "onHold"
-                                : ""
+                                : kind
+                                  ? "accessible"
+                                  : ""
                           }
                           disabled={
-                            busy || (taken.has(n) && !seats.includes(n))
+                            busy ||
+                            (!!kind &&
+                              (!accessible ||
+                                (c === 1 && !seats.includes(n - 1)))) ||
+                            (taken.has(n) && !seats.includes(n))
                           }
                           onMouseEnter={() => setView(n)}
                           onFocus={() => setView(n)}
                           onClick={() =>
                             select(
                               seats.includes(n)
-                                ? seats.filter((v) => v !== n)
+                                ? seats.filter(
+                                    (v) =>
+                                      v !== n &&
+                                      !(kind && c === 0 && v === n + 1),
+                                  )
                                 : [...seats, n],
                             )
                           }
                         >
-                          {c + 1}
+                          {kind ? (c === 0 ? "♿" : "C") : c + 1}
                         </button>
                       );
                     })}

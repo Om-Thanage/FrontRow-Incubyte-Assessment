@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Plus, Pencil, Trash2, Armchair } from "lucide-react";
 import { Modal } from "./controls";
+import { Dashboard } from "./Dashboard";
 import {
   api,
   artwork,
@@ -26,6 +27,8 @@ export function Manage({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [numbered, setNumbered] = useState(true);
+  const [report, setReport] = useState("");
+  const active = shows.find((s) => s.id === report);
   const [zones, setZones] = useState<{ key: string; zone?: Zone }[]>([]);
   function open(action: Action, show?: Show) {
     setEditing({ action, show });
@@ -62,6 +65,9 @@ export function Manage({
           {
             ...Object.fromEntries(form),
             zones: entries,
+            accessRows: Number(form.get("accessRows")),
+            waitingRoom: form.has("waitingRoom"),
+            batchSize: Number(form.get("batchSize")),
             price: numbered ? Number(form.get("price")) : (show?.price ?? 0),
             art: Number(form.get("art")),
             date: form.get("date") + ":00+05:30",
@@ -123,6 +129,9 @@ export function Manage({
             ))}
           </div>
           <div className="flex flex-wrap gap-2">
+            <button className="chip" onClick={() => setReport(e.id)}>
+              Sales & access
+            </button>
             <button className="chip" onClick={() => open("Add seats", e)}>
               <Armchair />
               Add seats
@@ -144,6 +153,13 @@ export function Manage({
           </div>
         </article>
       ))}
+      {active && (
+        <Dashboard
+          show={active}
+          close={() => setReport("")}
+          refresh={refresh}
+        />
+      )}
       {action && (
         <Modal title={action} close={() => setEditing(undefined)}>
           <form
@@ -275,6 +291,55 @@ export function Manage({
                   )}
                 {action !== "Add seats" && (
                   <section className="col-span-2 grid gap-3">
+                    {numbered && (
+                      <label>
+                        Accessible rows
+                        <input
+                          name="accessRows"
+                          type="number"
+                          min="0"
+                          max="834"
+                          required
+                          defaultValue={show?.accessRows ?? 0}
+                        />
+                        <small>
+                          In each of the first rows, space 1 is wheelchair
+                          accessible and seat 2 is for a companion.
+                        </small>
+                      </label>
+                    )}
+                    <label>
+                      Spotify artist link (optional)
+                      <input
+                        type="url"
+                        name="spotify"
+                        defaultValue={show?.spotify}
+                        placeholder="https://open.spotify.com/artist/…"
+                      />
+                    </label>
+                    <label className="issueToggle">
+                      <input
+                        type="checkbox"
+                        name="waitingRoom"
+                        defaultChecked={show?.waitingRoom}
+                      />
+                      Randomized waiting room
+                    </label>
+                    <label>
+                      Admissions per 30-second draw
+                      <input
+                        required
+                        type="number"
+                        min="1"
+                        max="500"
+                        name="batchSize"
+                        defaultValue={show?.batchSize ?? 10}
+                      />
+                    </label>
+                    <small>
+                      Manage fan priority in Sales &amp; access after saving.
+                      Disabling the room clears its queue and invites.
+                    </small>
                     <b>Standing zones</b>
                     <small>
                       List areas from the stage outwards. Each pass gives access

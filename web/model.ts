@@ -18,6 +18,10 @@ export type Show = {
   taken: number[];
   held: number[];
   zones: Zone[];
+  waitingRoom: boolean;
+  batchSize: number;
+  accessRows: number;
+  spotify: string;
   performers: string;
   description: string;
   available: number;
@@ -35,6 +39,10 @@ export type Booking = Pick<
   payment: string | null;
   refundFrom: string | null;
   refundBy: string | null;
+  listed: boolean;
+  reason: string | null;
+  transferred: boolean;
+  gifted: boolean;
 };
 export class ApiError extends Error {
   status: number;

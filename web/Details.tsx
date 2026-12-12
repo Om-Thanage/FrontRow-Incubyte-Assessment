@@ -1,24 +1,10 @@
 import { useEffect, useState } from "react";
-import {
-  ArrowLeft,
-  Star,
-  CalendarDays,
-  MapPin,
-  Ticket,
-  Users,
-} from "lucide-react";
-import {
-  api,
-  artwork,
-  closed,
-  day,
-  time,
-  money,
-  priceLabel,
-  type Show,
-} from "./model";
+import { Access } from "./Access";
+import { ArrowLeft, Star, CalendarDays, MapPin, Users } from "lucide-react";
+import { api, artwork, day, time, money, priceLabel, type Show } from "./model";
 
 type Review = {
+  sample: boolean;
   mine: boolean;
   comment: string;
   rating: number;
@@ -101,6 +87,16 @@ export function Details({ show, loggedIn, login, back, choose }: Props) {
               "The organizer hasn't added a description yet."}
           </p>
           <h3>{show.category === "Sports" ? "Teams" : "Lineup"}</h3>
+          {show.spotify && (
+            <a
+              className="link"
+              href={show.spotify}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Listen on Spotify ↗
+            </a>
+          )}
           <div className="artists">
             {show.performers ? (
               show.performers
@@ -204,7 +200,13 @@ export function Details({ show, loggedIn, login, back, choose }: Props) {
             )}
             {entries.map((entry, i) => (
               <article key={i}>
-                <b>{entry.mine ? "You" : "Frontrow fan"}</b>{" "}
+                <b>
+                  {entry.sample
+                    ? "Sample review"
+                    : entry.mine
+                      ? "You"
+                      : "Frontrow fan"}
+                </b>{" "}
                 <small> · {day(entry.updatedAt)}</small>
                 <strong>★ {entry.rating}/5</strong>
                 <p>{entry.comment}</p>
@@ -222,14 +224,12 @@ export function Details({ show, loggedIn, login, back, choose }: Props) {
               {show.available} left
             </p>
           </div>
-          <button
-            className="primary w-full my-4"
-            disabled={closed(show)}
-            onClick={choose}
-          >
-            <Ticket />
-            {closed(show) ? "Unavailable" : "Book tickets"}
-          </button>
+          <Access
+            show={show}
+            loggedIn={loggedIn}
+            login={login}
+            choose={choose}
+          />
           {show.zones.length > 0 && (
             <div className="grid gap-2 mb-4">
               {!!show.seats && <p>Numbered seats · {money(show.price)}</p>}

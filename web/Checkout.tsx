@@ -26,6 +26,7 @@ export type Hold = {
   seats: number[];
   tickets: number;
   zone?: string;
+  accessible?: boolean;
   price: number;
 };
 type Props = {
@@ -48,11 +49,12 @@ export function Checkout({ show, hold, back, done }: Props) {
   const [error, setError] = useState("");
   const [now, setNow] = useState(Date.now);
   const [issue, setIssue] = useState(false);
+  const [splitting, setSplitting] = useState(false);
   const remaining = Math.max(
     0,
     Math.ceil((Date.parse(hold.expires) - now) / 1000),
   );
-  const busy = stage === "processing" || stage === "paid";
+  const busy = splitting || stage === "processing" || stage === "paid";
   const total = hold.price * hold.tickets;
   const selection = hold.zone ? "passes" : "seats";
   useEffect(() => {
@@ -71,6 +73,7 @@ export function Checkout({ show, hold, back, done }: Props) {
             tickets: hold.tickets,
             ...(hold.zone ? { zone: hold.zone } : { seats: hold.seats }),
             holdId: hold.id,
+            accessible: hold.accessible,
             expectedPrice: hold.price,
             payment: method,
             simulateIssue: issue,
@@ -112,7 +115,9 @@ export function Checkout({ show, hold, back, done }: Props) {
         if (!busy) back();
       }}
     >
-      {busy ? (
+      {splitting ? (
+        <p className="mt-4">Preparing your group link…</p>
+      ) : busy ? (
         <div className="paymentAnimation" role="status">
           <div className={"payOrb " + (stage === "paid" ? "approved" : "")}>
             {stage === "paid" ? <Check /> : <LoaderCircle />}
@@ -193,6 +198,37 @@ export function Checkout({ show, hold, back, done }: Props) {
                 <LockKeyhole />
                 {total ? "Pay " + money(total) : "Confirm free booking"}
               </button>
+              {hold.tickets > 1 &&
+                hold.tickets <= 6 &&
+                !hold.accessible &&
+                total > 0 &&
+                !issue && (
+                  <div className="splitBox">
+                    <button
+                      className="chip w-full"
+                      onClick={async () => {
+                        setSplitting(true);
+                        try {
+                          const group = await api<{ id: string }>(
+                            "/events/" + show.id + "/groups",
+                            { holdId: hold.id },
+                          );
+                          location.hash = "group/" + group.id;
+                        } catch (e) {
+                          setError((e as Error).message);
+                          setSplitting(false);
+                        }
+                      }}
+                    >
+                      Split with friends
+                    </button>
+                    <small>
+                      Share a 10-minute link. Each paid ticket is confirmed
+                      immediately. Unpaid tickets are released when time runs
+                      out.
+                    </small>
+                  </div>
+                )}
             </>
           ) : (
             <p role="alert">Your hold expired. Return to check availability.</p>

@@ -1,4 +1,47 @@
 export const columns = 12;
+export function accessType(n: number, rows: number) {
+  if (n > rows * columns) return "";
+  return ["Wheelchair space", "Companion seat"][(n - 1) % columns] ?? "";
+}
+export function recommend(
+  capacity: number,
+  blocked: Set<number>,
+  size: number,
+  price: number,
+  budget: number,
+  maxAngle: number,
+  sport: boolean,
+) {
+  if (
+    Math.round(price * 100) * size > Math.round(budget * 100) ||
+    size < 1 ||
+    size > 6
+  )
+    return [];
+  let score = Infinity;
+  let best: number[] = [];
+  for (let start = 1; start <= capacity - size + 1; start++) {
+    const group = Array.from({ length: size }, (_, i) => start + i);
+    const first = position(start, sport);
+    const last = position(start + size - 1, sport);
+    if (
+      first.z !== last.z ||
+      last.x - first.x > 0.76 * (size - 1) + 0.01 ||
+      group.some((n) => blocked.has(n))
+    )
+      continue;
+    const angle =
+      (Math.atan2(Math.max(Math.abs(first.x), Math.abs(last.x)), first.z) *
+        180) /
+      Math.PI;
+    const rank = first.z + angle * 0.6;
+    if (angle <= maxAngle && rank < score) {
+      score = rank;
+      best = group;
+    }
+  }
+  return best;
+}
 export function position(n: number, sport = false) {
   const row = Math.floor((n - 1) / columns);
   const col = (n - 1) % columns;

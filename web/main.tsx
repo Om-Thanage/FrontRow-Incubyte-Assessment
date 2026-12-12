@@ -24,8 +24,11 @@ import { SeatPicker } from "./SeatPicker";
 import { Manage } from "./Manage";
 import { Details } from "./Details";
 import { Bookings } from "./Bookings";
+import { useLive } from "./live";
+import { GroupPage } from "./Group";
 import "./style.css";
 import "./experience.css";
+import "./tickets.css";
 
 function App() {
   const [session, setSession] = useState<Session | null>(() =>
@@ -42,6 +45,7 @@ function App() {
   const [loading, setLoading] = useState(true);
   const [revision, setRevision] = useState(0);
   const refresh = useCallback(() => setRevision((n) => n + 1), []);
+  useLive(refresh);
   const admin = session?.user.role === "admin";
   const event = shows.find((s) => s.id === selected);
   function navigate(next: string) {
@@ -204,8 +208,16 @@ function App() {
         )}
         {loading ? (
           <div className="empty">Loading events…</div>
+        ) : page.startsWith("group/") ? (
+          <GroupPage
+            key={page}
+            id={page.slice(6)}
+            loggedIn={!!session}
+            login={() => setAuth(true)}
+          />
         ) : detail ? (
           <Details
+            key={detail.id}
             show={detail}
             loggedIn={!!session}
             login={() => setAuth(true)}
@@ -216,6 +228,7 @@ function App() {
           <Manage shows={shows} refresh={refresh} />
         ) : bookings ? (
           <Bookings
+            shows={shows}
             items={items}
             refresh={refresh}
             browse={() => navigate("discover")}
@@ -225,7 +238,11 @@ function App() {
             shows={shows}
             search={search}
             clear={() => setSearch("")}
-            choose={(s) => setSelected(s.id)}
+            choose={(s) =>
+              s.waitingRoom || !s.available
+                ? navigate("event/" + s.id)
+                : setSelected(s.id)
+            }
             details={(s) => navigate("event/" + s.id)}
           />
         )}
