@@ -1,0 +1,8 @@
+node_modules/
+dist/
+*.sqlite*
+.env*
+*.bundle
+test-results/
+playwright-report/
+.local/
