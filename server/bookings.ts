@@ -5,39 +5,7 @@ import { transaction } from "./db.ts";
 import { lockEvent } from "./events.ts";
 import { Problem } from "./problem.ts";
 
-const order = z.object({
-  tickets: z.int().min(1).max(10000),
-  seats: z.array(z.int().positive()).optional(),
-  expectedPrice: z.number().optional(),
-});
-
-function allocate(
-  input: z.infer<typeof order>,
-  capacity: number,
-  occupied: number[],
-) {
-  const { tickets, seats } = input;
-  const taken = new Set(occupied);
-  if (
-    seats &&
-    (seats.length !== tickets ||
-      new Set(seats).size !== tickets ||
-      seats.some((n) => n > capacity))
-  )
-    throw new Problem(
-      400,
-      "Choose one distinct seat per ticket within this venue",
-    );
-  if (tickets > capacity - taken.size || seats?.some((n) => taken.has(n)))
-    throw new Problem(
-      409,
-      "Some seats are no longer available. Please select again.",
-    );
-  if (seats) return seats;
-  const free = [];
-  for (let i = 1; free.length < tickets; i++) if (!taken.has(i)) free.push(i);
-  return free;
-}
+import { allocate, consumeHold, order, refundWindow } from "./checkout.ts";
 
 async function receipt(client: PoolClient, id: string) {
   return (await client.query("SELECT * FROM receipts WHERE id=$1", [id]))
@@ -57,6 +25,8 @@ export function bookings(api: Router, db: Pool, now: () => number) {
   });
   api.post("/events/:id/book", async (req, res) => {
     const input = order.parse(req.body);
+    if (input.simulateIssue && !input.payment)
+      throw new Problem(400, "Select a payment method first");
     const key = z
       .string()
       .min(1)
@@ -84,22 +54,15 @@ export function bookings(api: Router, db: Pool, now: () => number) {
           return { status: 200, body: await receipt(client, prior.id) };
         }
       }
-      if (
-        input.expectedPrice !== undefined &&
-        input.expectedPrice !== Number(event.price)
-      )
-        throw new Problem(409, "Price changed. Review your total again.");
-      const inventory = (
-        await client.query("SELECT taken FROM catalog WHERE id=$1", [event.id])
-      ).rows[0];
-      const seats = allocate(input, event.seats, inventory.taken);
+      await consumeHold(client, event.id, owner, input);
+      const seats = await allocate(client, event, input);
       const time = now();
       if (event.date.getTime() <= time)
         throw new Problem(409, "This event has started");
       const booking = (
         await client.query(
-          `INSERT INTO bookings(owner,event_id,tickets,seats,unit_price,booked_at,retry_key,payload)
-      VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
+          `INSERT INTO bookings(owner,event_id,tickets,seats,unit_price,booked_at,retry_key,payload,payment)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`,
           [
             owner,
             event.id,
@@ -109,19 +72,34 @@ export function bookings(api: Router, db: Pool, now: () => number) {
             new Date(time),
             key,
             payload,
+            input.payment ?? null,
           ],
         )
       ).rows[0];
+      if (input.simulateIssue) {
+        await client.query(
+          "UPDATE bookings SET status='cancelled',refund_from=$2,refund_by=$3 WHERE id=$1",
+          [booking.id, ...refundWindow(time)],
+        );
+        return { status: 402, body: await receipt(client, booking.id) };
+      }
       await client.query(
         "INSERT INTO claims(event_id,seat,booking) SELECT $1,unnest($2::int[]),$3",
         [event.id, seats, booking.id],
       );
       return { status: 201, body: await receipt(client, booking.id) };
     });
+    if (input.simulateIssue)
+      return void res
+        .status(402)
+        .json({
+          error:
+            "Simulated payment failed. Your seats have been released. A simulated refund is due in 3–4 business days. See My bookings for dates.",
+        });
     res.status(result.status).json(result.body);
   });
   api.post("/bookings/:id/cancel", async (req, res) => {
-    const id = z.uuid().parse(req.params.id);
+    const id = z.uuid("Invalid booking ID").parse(req.params.id);
     const result = await transaction(db, async (client) => {
       const booking = await receipt(client, id);
       if (!booking) throw new Problem(404, "Booking not found");
@@ -131,8 +109,8 @@ export function bookings(api: Router, db: Pool, now: () => number) {
       if (event.date.getTime() <= now())
         throw new Problem(409, "This event has started");
       const changed = await client.query(
-        "UPDATE bookings SET status='cancelled' WHERE id=$1 AND status='confirmed'",
-        [id],
+        "UPDATE bookings SET status='cancelled',refund_from=$2,refund_by=$3 WHERE id=$1 AND status='confirmed'",
+        [id, ...(booking.total > 0 ? refundWindow(now()) : [null, null])],
       );
       if (!changed.rowCount) throw new Problem(409, "Already cancelled");
       await client.query("DELETE FROM claims WHERE booking=$1", [id]);

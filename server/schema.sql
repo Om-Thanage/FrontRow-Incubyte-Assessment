@@ -24,6 +24,26 @@ CREATE TABLE IF NOT EXISTS events (
  art integer NOT NULL DEFAULT 4
 );
 CREATE INDEX IF NOT EXISTS upcoming ON events(date) WHERE NOT deleted;
+ALTER TABLE events ADD COLUMN IF NOT EXISTS performers text NOT NULL DEFAULT '';
+ALTER TABLE events ADD COLUMN IF NOT EXISTS description text NOT NULL DEFAULT '';
+CREATE TABLE IF NOT EXISTS reviews (
+ event_id uuid NOT NULL REFERENCES events,
+ owner uuid NOT NULL REFERENCES users,
+ rating smallint NOT NULL CHECK(rating BETWEEN 1 AND 5),
+ comment text NOT NULL,
+ updated_at timestamptz NOT NULL DEFAULT now(),
+ PRIMARY KEY(event_id,owner)
+);
+
+CREATE TABLE IF NOT EXISTS holds (
+ event_id uuid NOT NULL REFERENCES events,
+ seat integer NOT NULL CHECK(seat>0),
+ owner uuid NOT NULL REFERENCES users,
+ hold_id uuid NOT NULL,
+ expires timestamptz NOT NULL,
+ PRIMARY KEY(event_id,seat)
+);
+CREATE INDEX IF NOT EXISTS hold_lookup ON holds(hold_id);
 
 CREATE TABLE IF NOT EXISTS bookings (
  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -42,6 +62,9 @@ CREATE TABLE IF NOT EXISTS bookings (
 
 ALTER TABLE bookings ADD COLUMN IF NOT EXISTS total numeric(14,2)
  GENERATED ALWAYS AS (unit_price*tickets) STORED;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS refund_from date;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS refund_by date;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS payment text;
 
 CREATE TABLE IF NOT EXISTS claims (
  event_id uuid NOT NULL,
@@ -55,12 +78,16 @@ CREATE INDEX IF NOT EXISTS claims_by_booking ON claims(booking);
 CREATE OR REPLACE VIEW receipts AS
  SELECT b.id,b.owner,b.event_id AS "eventId", b.tickets,b.seats,b.status,
  b.booked_at AS "bookedAt",b.total::float AS total,
- e.name,e.venue,e.date,e.art,e.category
+ e.name,e.venue,e.date,e.art,e.category,
+ b.refund_from::text AS "refundFrom",b.refund_by::text AS "refundBy", b.payment
  FROM bookings b JOIN events e ON e.id=b.event_id;
 
 CREATE OR REPLACE VIEW catalog AS
  SELECT id,code,name,venue,category,date,price::float AS price,seats,art,
- seats-cardinality(taken) AS available,taken
+ seats-cardinality(taken) AS available,taken,performers,description,held
  FROM events CROSS JOIN LATERAL (
-   SELECT ARRAY(SELECT seat FROM claims WHERE event_id=events.id ORDER BY seat) AS taken
+   SELECT ARRAY(SELECT seat FROM holds WHERE event_id=events.id AND expires>statement_timestamp() ORDER BY seat) AS held
+ ) provisional CROSS JOIN LATERAL (
+   SELECT ARRAY(SELECT seat FROM claims WHERE event_id=events.id
+     UNION ALL SELECT unnest(held) ORDER BY seat) AS taken
  ) inventory WHERE NOT deleted;

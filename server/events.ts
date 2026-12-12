@@ -19,6 +19,8 @@ const fields = z.object({
   date: z.iso.datetime({ offset: true }),
   price: z.number().min(0).max(99999999).multipleOf(0.01),
   art: z.int().min(-1).max(5).optional(),
+  performers: z.string().trim().max(350).optional(),
+  description: z.string().trim().max(1800).optional(),
 });
 const filter = z
   .object({
@@ -40,7 +42,7 @@ export async function lockEvent(client: PoolClient, id: string) {
   const row = (
     await client.query(
       "SELECT * FROM events WHERE id=$1 AND NOT deleted FOR UPDATE",
-      [z.uuid().parse(id)],
+      [z.uuid("Invalid event ID").parse(id)],
     )
   ).rows[0];
   if (!row) throw new Problem(404, "Event not found");
@@ -60,7 +62,7 @@ export function events(api: Router, db: Pool, now: () => number) {
    SELECT * FROM catalog WHERE date>$1
    AND strpos(lower(name),lower($2))>0 AND strpos(lower(venue),lower($3))>0
    AND ($4='' OR lower(category)=lower($4))
-   AND strpos(lower(name||' '||venue||' '||category),lower($5))>0
+   AND strpos(lower(name||' '||venue||' '||category||' '||performers),lower($5))>0
    AND (date AT TIME ZONE 'Asia/Kolkata')::date BETWEEN coalesce($6::date,'-infinity') AND coalesce($7::date,'infinity')
    AND price BETWEEN $8 AND $9 ORDER BY date,id`,
       [
@@ -81,7 +83,7 @@ export function events(api: Router, db: Pool, now: () => number) {
     const e = fields.extend({ seats: capacity }).parse(req.body);
     const result = await transaction(db, async (client) => {
       const { rows } = await client.query(
-        "INSERT INTO events(code,name,venue,category,date,price,seats,art) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id",
+        "INSERT INTO events(code,name,venue,category,date,price,seats,art,performers,description) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id",
         [
           e.code,
           e.name,
@@ -91,6 +93,8 @@ export function events(api: Router, db: Pool, now: () => number) {
           e.price,
           e.seats,
           e.art ?? 4,
+          e.performers ?? "",
+          e.description ?? "",
         ],
       );
       return details(client, rows[0].id);
@@ -104,8 +108,19 @@ export function events(api: Router, db: Pool, now: () => number) {
         const existing = await lockEvent(client, req.params.id);
         const e = { ...existing, ...changes };
         await client.query(
-          "UPDATE events SET code=$2,name=$3,venue=$4,category=$5,date=$6,price=$7,art=$8 WHERE id=$1",
-          [e.id, e.code, e.name, e.venue, e.category, e.date, e.price, e.art],
+          "UPDATE events SET code=$2,name=$3,venue=$4,category=$5,date=$6,price=$7,art=$8,performers=$9,description=$10 WHERE id=$1",
+          [
+            e.id,
+            e.code,
+            e.name,
+            e.venue,
+            e.category,
+            e.date,
+            e.price,
+            e.art,
+            e.performers,
+            e.description,
+          ],
         );
         return details(client, e.id);
       }),
@@ -131,7 +146,7 @@ export function events(api: Router, db: Pool, now: () => number) {
       if ((await details(client, event.id)).taken.length)
         throw new Problem(
           409,
-          "Cannot delete an event with confirmed bookings",
+          "This show has bookings or active seat holds. Release them before deleting.",
         );
       await client.query("UPDATE events SET deleted=true WHERE id=$1", [
         event.id,

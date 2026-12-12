@@ -3,6 +3,32 @@ import assert from "node:assert/strict";
 import { catalog } from "./catalog.ts";
 import { credentials } from "./fixture.ts";
 
+test("a simulated payment issue refunds once and releases the entire hold", async (t) => {
+  const { request, path, fan, list } = await catalog(t);
+  const selection = { tickets: 3, seats: [1, 2, 3] };
+  const hold = await request(path + "/holds", selection, fan);
+  const fail = () =>
+    request(
+      path + "/book",
+      {
+        ...selection,
+        holdId: hold.data.id,
+        payment: "UPI",
+        simulateIssue: true,
+      },
+      fan,
+      "POST",
+      "retry",
+    );
+  assert.equal((await fail()).status, 402);
+  assert.equal((await fail()).status, 402);
+  const bookings = (await request("/bookings/me", undefined, fan)).data;
+  assert.equal(bookings.length, 1);
+  assert.equal(bookings[0].status, "cancelled");
+  assert.equal(bookings[0].refundBy, "2030-02-07");
+  assert.equal((await list())[0].available, 4);
+});
+
 test("two groups of five compete for the same row and only one can pay", async (t) => {
   const { add, request, fan, db } = await catalog(t);
   const other = (

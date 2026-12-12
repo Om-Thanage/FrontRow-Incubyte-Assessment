@@ -2,6 +2,7 @@ import express from "express";
 import { database, migrate } from "./db.ts";
 import { createApp } from "./app.ts";
 import { seed } from "./seed.ts";
+import { upstash } from "./cache.ts";
 
 const { DATABASE_URL, ADMIN_EMAIL, ADMIN_PASSWORD, PORT, SEED } = process.env;
 const pool = database(DATABASE_URL ?? "");
@@ -11,7 +12,11 @@ const admin =
   ADMIN_EMAIL && ADMIN_PASSWORD
     ? { email: ADMIN_EMAIL, password: ADMIN_PASSWORD }
     : undefined;
-const app = await createApp(pool, Date.now, admin);
+const cache = upstash(
+  process.env.UPSTASH_REDIS_REST_URL,
+  process.env.UPSTASH_REDIS_REST_TOKEN,
+);
+const app = await createApp(pool, Date.now, admin, cache);
 if (process.argv.includes("--dev")) {
   const { createServer } = await import("vite");
   const vite = await createServer({ server: { middlewareMode: true } });
