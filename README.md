@@ -38,6 +38,12 @@ Startup applies [the schema](server/schema.sql). The database role needs permiss
 4. Register or sign in, then select **Review & pay**. The full group is held for two minutes. Choose a simulated method and pay, or select **Simulate a payment issue** to try the refund path. Check **My bookings** and cancel a confirmed order before the start time.
 5. Sign in with the bootstrap admin and open **Manage**. Create an event, add the performers and description, edit details, increase capacity or remove a listing.
 
+### Standing admission
+
+Open **Manage → New event → Admission**. Choose **Standing only** or keep numbered seats and use **Add standing zone**. Enter up to eight distinct zones in order from the stage, each with its own capacity and fixed price. **Edit event** lets you add zones to an existing listing. Once a zone has a confirmed booking or a live hold, you can grow its capacity while keeping its name, order and price.
+
+Try **Nora Live → Book tickets → Standing zones** in a fresh sample database. Select a zone and quantity to keep the group in one area. The [floor plan](docs/standing.png) is illustrative. A pass reserves entry to the area and the exact spot depends on arrival. The 3D preview applies to numbered seats.
+
 ![Three-dimensional view from behind the selected seat](docs/immersive.png)
 
 [Show details and reviews](docs/details.png) · [Cricket preview](docs/cricket.png) · [Checkout](docs/checkout.png)
@@ -65,7 +71,7 @@ Express 5 runs TypeScript directly on Node. PostgreSQL stores accounts, sessions
 | DELETE /api/events/:id | Admin | Archive a listing without confirmed tickets. Codes remain reserved. |
 | GET /api/preview/events/:id/reviews | Public | Anonymized reviews for a sample listing |
 | GET, PUT /api/events/:id/reviews | Signed in | Read community reviews or save a rating from 1 to 5 and a comment up to 800 characters |
-| POST /api/events/:id/holds | Signed in | Submit tickets, explicit seats and expectedPrice. Returns a two-minute hold ID and expiry. |
+| POST /api/events/:id/holds | Signed in | Submit tickets, expectedPrice and either explicit seats or a zone name. Returns a two-minute hold ID and expiry. |
 | DELETE /api/events/:id/holds/:hold | Owner | Release a hold early |
 | POST /api/events/:id/book | Signed in | Send `{"tickets":2}` for first available seats or `{"tickets":2,"seats":[16,17],"expectedPrice":1499}` for B4 and B5 |
 | GET /api/bookings/me | Signed in | Confirmed and cancelled receipts for the current user |
@@ -88,7 +94,9 @@ Example event payload
 }
 ```
 
-Prices are in INR with up to two decimal places. Dates include a timezone offset. Search dates are inclusive Indian calendar dates in YYYY-MM-DD format. The SPA filters the loaded collection locally. The server search route supports direct clients. Capacity ranges from 0 to 10,000. Optional artwork IDs range from -1 to 5.
+Prices are in INR with up to two decimal places. Dates include a timezone offset. Search dates are inclusive Indian calendar dates in YYYY-MM-DD format. The SPA filters the loaded collection locally. The server search route supports direct clients. Numbered seat capacity ranges from 0 to 10,000. Optional artwork IDs range from -1 to 5.
+
+For mixed admission, add `"zones":[{"name":"Fan pit","capacity":80,"price":2499}]` to the event payload. Each zone holds 1–10,000 passes. For standing only, set seats and the unused seat price to zero. To hold a group, send `{"zone":"Fan pit","tickets":3,"expectedPrice":2499}`, then include the same selection with the hold ID and payment method when booking. Standing passes share the transaction and uniqueness rules of numbered seats. The server allocates internal inventory numbers above 10,000 in separate blocks for each zone. The catalog shows remaining quantities and receipts show zone names. No standing position is assigned.
 
 ## Why the last seat can only sell once
 
@@ -123,6 +131,8 @@ npm run test:ui
 The tests start a temporary PostgreSQL server with a random password and override DATABASE_URL for the child process. Run as a regular user. The default test database port is 55440 and can be changed with TEST_PORT. Browser tests serve the built client on port 4178. For an installed Chrome browser set BROWSER_CHANNEL to chrome. The rollback and duplicate tests intentionally trigger database errors. See the [test report](docs/test-report.md) and [CI workflow](.github/workflows/check.yml).
 
 ## My AI Usage
+
+Codex also implemented the standing zone editor and purchase flow. The standing inventory tests check competing groups, zone changes during a hold and release after payment failure. The floor plan represents the organizer's zone order and does not model actual venue dimensions.
 
 OpenAI Codex read the requirements, proposed the structure and wrote the application, tests, setup instructions and documentation. It ran the tests and inspected browser screenshots. OpenAI image generation produced the sample event artwork. Codex subsequently implemented the Three.js scene, hosted Redis caching, adjacent group selection, reviews and simulated checkout. Browser tests exercised an overlapping purchase and recovery with a second buyer. The project direction included a seat-level preview, concurrent booking checks and hosted PostgreSQL.
 
