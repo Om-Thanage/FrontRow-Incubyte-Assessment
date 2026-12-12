@@ -539,6 +539,10 @@ select {
 .seatRow button:hover:not(:disabled) {
   border-color: var(--lime);
 }
+.seatRow button {
+  width: 100%;
+  transition: none;
+}
 .seatRow button:disabled,
 .legend span:last-child:before {
   background: #212226;
@@ -580,7 +584,8 @@ select {
 }
 .scene {
   height: 205px;
-  perspective: 235px;
+  --lens: 216px;
+  perspective: var(--lens);
   perspective-origin: 50% 50%;
   overflow: hidden;
   border-radius: 14px;
@@ -925,6 +930,7 @@ select {
     font-size: 10px;
   }
   .scene {
+    --lens: 171px;
     height: 160px;
   }
   .summary small {

@@ -9,14 +9,21 @@ test("browse, preview a pair, register, confirm, reload and cancel", async ({
   await expect(
     page.getByRole("heading", { name: "Echo Valley" }).first(),
   ).toBeVisible();
-  await page.screenshot({ path: "test-results/discover.png" });
+  await page.evaluate(() => document.fonts.ready.then(() => true));
+  await page.screenshot({
+    path: "test-results/discover.png",
+    animations: "disabled",
+  });
   await button("Book tickets").first().click();
   await button("Seat B4").click();
   const preview = page.getByTestId("sightline");
   const first = await preview.textContent();
   await button("Seat B5").click();
   await expect(preview).not.toHaveText(first!);
-  await page.screenshot({ path: "test-results/seats.png" });
+  await page.screenshot({
+    path: "test-results/seats.png",
+    animations: "disabled",
+  });
   await button("Sign in to book").click();
   await button("Create account").click();
   await page.getByLabel("Email").fill("fan@example.test");
@@ -44,6 +51,52 @@ test("mobile category selection and empty state", async ({ page }) => {
   await page.getByRole("button", { name: "Book tickets" }).first().click();
   await page.getByRole("button", { name: "Seat C5" }).click();
   await expect(page.getByTestId("sightline")).toContainText("C5");
-  await page.screenshot({ path: "test-results/mobile.png" });
+  await page.screenshot({
+    path: "test-results/mobile.png",
+    animations: "disabled",
+  });
   expect(await page.evaluate(() => document.body.scrollWidth)).toBe(390);
+});
+
+test("staff can create, resize, rename and remove an event", async ({
+  page,
+}) => {
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await page.goto("/");
+  await button("Sign in").click();
+  await page.getByLabel("Email").fill("admin@example.test");
+  await page.getByLabel("Password").fill("test-staff-only");
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Sign in" })
+    .click();
+  await button("Manage").click();
+  await button("New event").click();
+  for (const [field, value] of Object.entries({
+    "Event name": "Matinee",
+    "Event code": "DAY",
+    Category: "Theatre",
+    Venue: "Main Hall",
+    "Date and time": "2099-04-01T14:00",
+    Price: "200",
+    Capacity: "0",
+  })) {
+    await page.getByLabel(field).fill(value);
+  }
+  await button("Save").click();
+  const item = page.getByRole("article").filter({ hasText: "Matinee" });
+  await item.getByRole("button", { name: "Add seats" }).click();
+  await page.getByLabel("Additional seats").fill("30");
+  await button("Save").click();
+  await expect(item).toContainText("30/30");
+  await item.getByRole("button", { name: "Edit event" }).click();
+  await page.getByLabel("Event name").fill("Afternoon show");
+  await button("Save").click();
+  const renamed = page
+    .getByRole("article")
+    .filter({ hasText: "Afternoon show" });
+  await renamed.getByRole("button", { name: "Delete event" }).click();
+  await button("Confirm delete").click();
+  await expect(renamed).toHaveCount(0);
 });

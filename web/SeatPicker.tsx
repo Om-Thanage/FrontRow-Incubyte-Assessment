@@ -31,20 +31,13 @@ export function Sightline({ show, seat }: { show: Show; seat: number }) {
   const field = show.category === "Sports";
   const depth = field ? z + 23 : z;
   const yaw = Math.atan2(x, depth);
-  const pitch = Math.atan2(y - (field ? 0 : 2), Math.hypot(depth, x));
-  const distance = Math.hypot(depth, x, y - (field ? 0 : 2));
-  const camera =
-    "rotateX(" +
-    -pitch +
-    "rad) rotateY(" +
-    -yaw +
-    "rad) translate3d(" +
-    -40 * x +
-    "px," +
-    40 * y +
-    "px," +
-    -40 * depth +
-    "px)";
+  const eye = field ? y + 7 : y;
+  const offset = eye - (field ? 0 : 2);
+  const pitch = Math.atan2(offset, Math.hypot(depth, x));
+  const distance = Math.hypot(depth, x, offset);
+  // CSS places the viewer one perspective length in front of the projection plane.
+  const camera = `translateZ(var(--lens)) rotateX(${-pitch}rad) rotateY(${-yaw}rad)
+    translate3d(${-40 * x}px,${40 * eye}px,${-40 * depth}px)`;
   const row = Math.floor((seat - 1) / columns);
   return (
     <div data-testid="sightline">
@@ -88,14 +81,7 @@ export function Sightline({ show, seat }: { show: Show; seat: number }) {
                 key={n}
                 className="chair"
                 style={{
-                  transform:
-                    "translate3d(" +
-                    (p.x * 40 - 12) +
-                    "px," +
-                    (-p.y * 40 + 8) +
-                    "px," +
-                    (p.z + (field ? 23 : 0)) * 40 +
-                    "px)",
+                  transform: `translate3d(${p.x * 40 - 12}px,${-(p.y + (field ? 7 : 0)) * 40 + 10}px,${(p.z + (field ? 23 : 0)) * 40}px)`,
                 }}
               />
             );
