@@ -3,6 +3,30 @@ import assert from "node:assert/strict";
 import { catalog } from "./catalog.ts";
 import { credentials } from "./fixture.ts";
 
+test("reselecting or reopening checkout cannot extend a hold and abandoned windows cool down", async (t) => {
+  const { request: r, fan, staff, path, db } = await catalog(t);
+  const hold = (seat: number) =>
+    r(path + "/holds", { tickets: 1, seats: [seat] }, fan);
+  const first = await hold(1);
+  const next = await hold(2);
+  assert.equal(first.data.expires, next.data.expires);
+  await r(path + "/holds/" + next.data.id, undefined, fan, "DELETE");
+  assert.equal((await hold(3)).data.expires, first.data.expires);
+  await db.query("UPDATE holds SET expires=now()-interval '1 second'");
+  await db.query(
+    "UPDATE checkout_windows SET deadline=now()-interval '1 second'",
+  );
+  assert.equal((await hold(3)).status, 429);
+  assert.equal(
+    (await r(path + "/holds", { tickets: 1, seats: [3] }, staff)).status,
+    201,
+  );
+  await db.query(
+    "UPDATE checkout_windows SET deadline=now()-interval '2 minutes'",
+  );
+  assert.equal((await hold(2)).status, 201);
+});
+
 test("a simulated payment issue refunds once and releases the entire hold", async (t) => {
   const { request, path, fan, list } = await catalog(t);
   const selection = { tickets: 3, seats: [1, 2, 3] };
@@ -130,7 +154,10 @@ test("a group can reclaim seats that expired while waiting for the event lock", 
         "SELECT 1 FROM pg_locks WHERE NOT granted AND pg_backend_pid() = ANY(pg_blocking_pids(pid))",
       );
       if (blocked.rowCount) break;
-      assert.ok(Date.now() < deadline, "the second buyer should wait for the lock");
+      assert.ok(
+        Date.now() < deadline,
+        "the second buyer should wait for the lock",
+      );
       await new Promise((resolve) => setTimeout(resolve, 10));
     }
     await blocker.query("UPDATE holds SET expires=statement_timestamp()");

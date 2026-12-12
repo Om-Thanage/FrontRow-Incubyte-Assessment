@@ -28,14 +28,12 @@ test("two browsers split a group, release unpaid tickets and transfer a paid sha
     ).toHaveCount(2);
     await button(page, "Find 3 together").click();
     await button(page, "Review & pay").click();
-    await button(page, "Split with friends").click();
-    await expect(page.getByText("0 of 3 paid")).toBeVisible();
+    await button(page, "Pay ₹799 & invite friends").click();
+    await expect(page.getByText("1 of 3 paid")).toBeVisible();
     await friend.goto(page.url());
     await button(friend, "Join group").click();
     await join(friend, "friend@example.test");
     await button(friend, "Pay ₹799").first().click();
-    await expect(page.getByText("1 of 3 paid")).toBeVisible();
-    await button(page, "Pay ₹799").first().click();
     await expect(page.getByText("2 of 3 paid")).toBeVisible();
     for (const width of [1440, 390]) {
       await page.setViewportSize({ width, height: width === 390 ? 844 : 1000 });

@@ -43,7 +43,11 @@ test("paid split shares stay private, can be resold at face value, and show up i
   const { request: r, fan, staff, path } = await catalog(t);
   const hold = await r(path + "/holds", { seats: [2, 3], tickets: 2 }, fan);
   const id = hold.data.id;
-  await r(path + "/groups", { holdId: id }, fan);
+  await r(
+    path + "/groups",
+    { holdId: id, payShare: 1, expectedPrice: hold.data.price },
+    fan,
+  );
   const url = "/groups/" + id;
   const paid = await r(url + "/pay", { share: 1 }, fan);
   const guest = await r(url, undefined, staff);
@@ -65,8 +69,25 @@ test("flexible checkout confirms one payer once and releases unpaid seats", asyn
   const { request: r, path, fan, staff, list } = await catalog(t);
   const selection = { tickets: 3, seats: [1, 2, 3] };
   const hold = (await r(path + "/holds", selection, fan)).data;
-  const group = await r(path + "/groups", { holdId: hold.id }, fan);
+  assert.equal(
+    (await r(path + "/groups", { holdId: hold.id }, fan)).status,
+    400,
+  );
+  const start = { holdId: hold.id, payShare: 2, expectedPrice: hold.price };
+  const group = await r(path + "/groups", start, fan);
   assert.equal(group.status, 201);
+  assert.equal((await r(path + "/groups", start, fan)).data.id, group.data.id);
+  assert.deepEqual(
+    (await r("/bookings/me", undefined, fan)).data.map(
+      (b: { seats: number[] }) => b.seats,
+    ),
+    [[2]],
+  );
+  assert.equal(
+    (await r(path + "/holds", { tickets: 1, seats: [4] }, fan)).status,
+    429,
+  );
+  assert.ok(Date.parse(group.data.expires) <= Date.now() + 181000);
   const url = "/groups/" + group.data.id;
   assert.equal(
     (await r(path + "/book", { ...selection, holdId: hold.id }, fan)).status,
@@ -78,8 +99,8 @@ test("flexible checkout confirms one payer once and releases unpaid seats", asyn
   assert.equal((await r(url + "/pay", { share: 1 }, fan)).status, 409);
   assert.equal((await r(url, undefined, staff, "DELETE")).status, 403);
   assert.equal((await r(url, undefined, fan, "DELETE")).status, 200);
-  assert.deepEqual((await list())[0].taken, [1]);
-  assert.equal((await r(url + "/pay", { share: 2 }, fan)).status, 409);
+  assert.deepEqual((await list())[0].taken, [1, 2]);
+  assert.equal((await r(url + "/pay", { share: 3 }, fan)).status, 409);
   assert.equal((await r("/bookings/me", undefined, staff)).data.length, 1);
 });
 
@@ -93,7 +114,11 @@ test("standing split expires safely without releasing another buyer's hold", asy
   );
   const selection = { tickets: 2, zone: "Floor" };
   const h = (await r(path + "/holds", selection, fan)).data;
-  const group = await r(path + "/groups", { holdId: h.id }, fan);
+  const group = await r(
+    path + "/groups",
+    { holdId: h.id, payShare: 1, expectedPrice: 700 },
+    fan,
+  );
   assert.equal(group.status, 201);
   const url = "/groups/" + group.data.id;
   assert.equal((await r(url + "/pay", { share: 1 }, fan)).data.zone, "Floor");
@@ -106,7 +131,7 @@ test("standing split expires safely without releasing another buyer's hold", asy
   assert.equal((await list())[0].zones[0].held, 1);
 });
 
-test("a cancellation offers the waiting buyer a private ten-minute hold", async (t) => {
+test("a cancellation offers the waiting buyer a private two-minute hold", async (t) => {
   const { request: r, path, fan, staff, list } = await catalog(t);
   const full = await r(path + "/book", { tickets: 4 }, fan);
   assert.equal((await r(path + "/waitlist", {}, staff)).status, 201);
