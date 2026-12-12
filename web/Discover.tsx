@@ -1,0 +1,311 @@
+import { useState } from "react";
+import {
+  CalendarDays,
+  MapPin,
+  ChevronLeft,
+  ChevronRight,
+  ArrowUpRight,
+  SlidersHorizontal,
+  Music2,
+  Drama,
+  MicVocal,
+  Trophy,
+  Palette,
+  LayoutGrid,
+  Ticket,
+  Flame,
+  Star,
+} from "lucide-react";
+import {
+  artwork,
+  closed,
+  day,
+  time,
+  localDate,
+  money,
+  type Show,
+} from "./model";
+import { Modal } from "./controls";
+
+const icons = {
+  Music: Music2,
+  Comedy: MicVocal,
+  Sports: Trophy,
+  Theatre: Drama,
+  Art: Palette,
+};
+const defaults = { from: "", to: "", min: "", max: "" };
+type Filters = typeof defaults;
+function filterDatePrice(e: Show, f: Filters) {
+  const date = localDate(e.date).slice(0, 10);
+  return (
+    (!f.from || date >= f.from) &&
+    (!f.to || date <= f.to) &&
+    (!f.min || e.price >= Number(f.min)) &&
+    (!f.max || e.price <= Number(f.max))
+  );
+}
+type Props = {
+  shows: Show[];
+  search: string;
+  clear: () => void;
+  choose: (show: Show) => void;
+};
+export function Discover({ shows, search, clear, choose }: Props) {
+  const [slide, setSlide] = useState(0);
+  const [category, setCategory] = useState("");
+  const [filters, setFilters] = useState(defaults);
+  const [open, setOpen] = useState(false);
+  const categories = [...new Set(shows.map((e) => e.category))];
+  const highlighted = shows.find((e) => e.art === -1);
+  const featured = [
+    ...new Set([...(highlighted ? [highlighted] : []), ...shows]),
+  ].slice(0, 4);
+  const hero = featured[slide % featured.length];
+  const filtered = Object.values(filters).filter(Boolean).length;
+  const browsing = !search && !category && !filtered;
+  const matches = shows.filter(
+    (e) =>
+      (!category || category === e.category) &&
+      filterDatePrice(e, filters) &&
+      [e.name, e.venue, e.category]
+        .join(" ")
+        .toLowerCase()
+        .includes(search.trim().toLowerCase()),
+  );
+  const cards =
+    browsing && hero && matches.length > 1
+      ? [...matches.filter((e) => e.id !== hero.id), hero]
+      : matches;
+  function reset() {
+    setFilters(defaults);
+    setCategory("");
+    clear();
+  }
+  return (
+    <>
+      {browsing && hero && (
+        <section className="hero" style={artwork(hero.art)}>
+          <div className="cover" />
+          <div className="heroContent">
+            <div className="kicker">
+              <Flame fill="currentColor" size={16} /> Featured event
+            </div>
+            <h1 className={hero.name.length > 15 ? "long" : ""}>{hero.name}</h1>
+            <div className="meta">
+              <span>
+                <CalendarDays />
+                {day(hero.date)} · {time(hero.date)}
+              </span>
+              <span>
+                <MapPin />
+                {hero.venue}
+              </span>
+            </div>
+            <div className="flex gap-6 items-center mt-7">
+              <button
+                className="primary"
+                disabled={closed(hero)}
+                onClick={() => choose(hero)}
+              >
+                <Ticket />
+                {closed(hero) ? "Unavailable" : "Book tickets"}
+              </button>
+              <b className="heroPrice">
+                {money(hero.price)} <small>/ ticket</small>
+              </b>
+            </div>
+          </div>
+          {featured.length > 1 && (
+            <div className="slides">
+              {featured.map((e, i) => (
+                <button
+                  key={e.id}
+                  onClick={() => setSlide(i)}
+                  className={hero === e ? "active" : ""}
+                  aria-label={"Show " + e.name}
+                />
+              ))}
+              <button
+                className="round ml-3"
+                aria-label="Previous event"
+                onClick={() =>
+                  setSlide((slide + featured.length - 1) % featured.length)
+                }
+              >
+                <ChevronLeft />
+              </button>
+              <button
+                className="round"
+                aria-label="Next event"
+                onClick={() => setSlide((slide + 1) % featured.length)}
+              >
+                <ChevronRight />
+              </button>
+            </div>
+          )}
+        </section>
+      )}
+      <div className="heading">
+        <h2>{browsing ? "Explore events" : "Search results"}</h2>
+        {!browsing && (
+          <button className="link" onClick={reset}>
+            Clear filters
+          </button>
+        )}
+      </div>
+      <div className="filterBar">
+        <div className="chips">
+          {["", ...categories].map((c) => {
+            const Icon = c
+              ? (icons[c as keyof typeof icons] ?? Star)
+              : LayoutGrid;
+            return (
+              <button
+                key={c}
+                aria-pressed={category === c}
+                className="chip"
+                onClick={() => setCategory(c)}
+              >
+                <Icon />
+                {c || "All events"}
+              </button>
+            );
+          })}
+        </div>
+        <button className="chip" onClick={() => setOpen(true)}>
+          <SlidersHorizontal />
+          Filters {filtered || ""}
+        </button>
+      </div>
+      <div className="cards">
+        {cards.map((e) => (
+          <article className="event" key={e.id}>
+            <button
+              aria-label={"View " + e.name}
+              disabled={closed(e)}
+              className="photo"
+              onClick={() => choose(e)}
+              style={artwork(e.art)}
+            >
+              <span className="badge">{e.category}</span>
+              {e.available < 15 && (
+                <span className="badge remaining">
+                  {e.available ? e.available + " left" : "Sold out"}
+                </span>
+              )}
+            </button>
+            <div className="details">
+              <div className="date">
+                {day(e.date)} · {time(e.date)}
+              </div>
+              <h3>{e.name}</h3>
+              <p className="flex gap-1 items-center">
+                <MapPin size={15} />
+                {e.venue}
+              </p>
+              <div className="flex justify-between items-center border-t border-white/10 pt-4 mt-4">
+                <b>
+                  {money(e.price)} <small>/ ticket</small>
+                </b>
+                <button
+                  className="book"
+                  onClick={() => choose(e)}
+                  disabled={closed(e)}
+                >
+                  {closed(e) ? (e.available ? "Started" : "Sold out") : "Book"}
+                  <ArrowUpRight size={17} />
+                </button>
+              </div>
+            </div>
+          </article>
+        ))}
+      </div>
+      {!matches.length && (
+        <div className="empty">
+          <Ticket />
+          <h3>No events found</h3>
+          <p>
+            {browsing
+              ? "Check back for upcoming shows."
+              : "Try another name, city or date."}
+          </p>
+        </div>
+      )}
+      {open && (
+        <Modal title="Filters" close={() => setOpen(false)}>
+          <form
+            className="grid grid-cols-2 gap-4 mt-5"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const values = Object.fromEntries(
+                new FormData(e.currentTarget),
+              ) as Filters;
+              setFilters(values);
+              setOpen(false);
+            }}
+          >
+            <label>
+              From
+              <input
+                type="date"
+                name="from"
+                defaultValue={filters.from}
+                onChange={(e) => {
+                  e.currentTarget.form!.querySelector<HTMLInputElement>(
+                    "[name=to]",
+                  )!.min = e.target.value;
+                }}
+              />
+            </label>
+            <label>
+              Until
+              <input
+                type="date"
+                name="to"
+                min={filters.from}
+                defaultValue={filters.to}
+              />
+            </label>
+            <label>
+              Min price (₹)
+              <input
+                type="number"
+                name="min"
+                min="0"
+                step="0.01"
+                defaultValue={filters.min}
+                onChange={(e) => {
+                  e.currentTarget.form!.querySelector<HTMLInputElement>(
+                    "[name=max]",
+                  )!.min = e.target.value || "0";
+                }}
+              />
+            </label>
+            <label>
+              Max price (₹)
+              <input
+                type="number"
+                name="max"
+                min={filters.min || 0}
+                step="0.01"
+                defaultValue={filters.max}
+              />
+            </label>
+            <button
+              type="button"
+              className="link"
+              onClick={() => {
+                setFilters(defaults);
+                setOpen(false);
+              }}
+            >
+              Reset
+            </button>
+            <button className="primary">Apply filters</button>
+          </form>
+        </Modal>
+      )}
+    </>
+  );
+}
