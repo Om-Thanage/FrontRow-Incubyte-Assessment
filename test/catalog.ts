@@ -14,8 +14,11 @@ export async function catalog(t: TestContext) {
   const { request } = env;
   const staff = (await request("/auth/login", admin)).data.token;
   const fan = (await request("/auth/register", credentials)).data.token;
-  const add = (data: Partial<typeof show> = {}) =>
-    request("/events", { ...show, ...data }, staff);
+  const add = (
+    data: Partial<typeof show> & {
+      zones?: { name: string; capacity: number; price: number }[];
+    } = {},
+  ) => request("/events", { ...show, ...data }, staff);
   const list = async (query = "") =>
     (await request("/events" + query, undefined, fan)).data;
   const event = (await add()).data;
