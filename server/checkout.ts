@@ -118,6 +118,9 @@ export function holds(api: Router, db: Pool, now: () => number) {
         zone: true,
         accessible: true,
       })
+      .extend({
+        tickets: z.int().min(1).max(6, "Hold up to six tickets at once."),
+      })
       .refine((i) => !!i.zone || !!i.seats, "Select seats or a standing zone.")
       .parse(req.body);
     const owner = res.locals.user.id;
@@ -139,10 +142,37 @@ export function holds(api: Router, db: Pool, now: () => number) {
         [event.id],
       );
       const id = randomUUID();
+      // The event lock serializes attempts across tabs. Replacements inherit the
+      // first deadline, even after an explicit release. An expired window has
+      // a one-minute cooldown, independent of what happened to the hold rows.
+      const window = await client.query(
+        `INSERT INTO checkout_windows(event_id,owner,hold_id,deadline)
+        VALUES($1,$2,$3,least(statement_timestamp()+interval '2 minutes',$4::timestamptz))
+        ON CONFLICT(event_id,owner) DO UPDATE SET hold_id=$3,split=false,
+          deadline=CASE WHEN checkout_windows.deadline>statement_timestamp()
+            THEN checkout_windows.deadline ELSE excluded.deadline END
+        WHERE (NOT checkout_windows.split AND checkout_windows.deadline>statement_timestamp())
+          OR checkout_windows.deadline<=statement_timestamp()-interval '1 minute'
+        RETURNING deadline`,
+        [event.id, owner, id, event.date],
+      );
+      if (!window.rowCount)
+        throw new Problem(
+          429,
+          "Finish your current group or wait one minute after the reservation deadline before holding more tickets for this show.",
+        );
       const { rows } = await client.query(
         `INSERT INTO holds(event_id,seat,owner,hold_id,expires,zone,price)
-     SELECT $1,unnest($2::int[]),$3,$4,statement_timestamp()+interval '2 minutes',$5,$6 RETURNING expires`,
-        [event.id, seats, owner, id, input.zone ?? null, price],
+     SELECT $1,unnest($2::int[]),$3,$4,$7,$5,$6 RETURNING expires`,
+        [
+          event.id,
+          seats,
+          owner,
+          id,
+          input.zone ?? null,
+          price,
+          window.rows[0].deadline,
+        ],
       );
       return {
         id,

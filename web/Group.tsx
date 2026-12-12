@@ -46,6 +46,11 @@ export function GroupPage({
     );
   if (!g) return <div className="empty">{error || "Opening your group…"}</div>;
   const paid = g.shares.filter((x) => x.paid).length;
+  const notice =
+    action.message ||
+    (g.shares.some((s) => s.mine)
+      ? "Ticket confirmed. Find it in My bookings."
+      : "");
   const open = Date.parse(g.expires) > now && g.shares.some((s) => s.available);
   return (
     <section className="party">
@@ -74,8 +79,8 @@ export function GroupPage({
         </div>
         <progress value={paid} max={g.shares.length} />
         <p>
-          Choose a ticket to pay your share. Unpaid tickets return to sale at
-          expiry. Each payment is simulated and confirms only that ticket.
+          Your organizer has paid for one ticket. Each simulated payment
+          confirms one more. Unpaid tickets return to sale when time runs out.
         </p>
         {open && (
           <>
@@ -137,7 +142,7 @@ export function GroupPage({
           </div>
         ))}
       </div>
-      {((open && g.leader) || action.message || error || action.error) && (
+      {((open && g.leader) || notice || error || action.error) && (
         <div className="partyFooter">
           {open && g.leader && (
             <button
@@ -155,10 +160,10 @@ export function GroupPage({
               Release unpaid tickets
             </button>
           )}
-          {action.message && !action.error && (
+          {notice && !action.error && (
             <p role="status">
               <CircleCheck size={18} />
-              <span>{action.message}</span>
+              <span>{notice}</span>
             </p>
           )}
           {(error || action.error) && (

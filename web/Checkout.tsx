@@ -14,6 +14,7 @@ import {
   time,
   ticketLabel,
   money,
+  seatLabel,
   api,
   ApiError,
   type Show,
@@ -50,6 +51,7 @@ export function Checkout({ show, hold, back, done }: Props) {
   const [now, setNow] = useState(Date.now);
   const [issue, setIssue] = useState(false);
   const [splitting, setSplitting] = useState(false);
+  const [payShare, setPayShare] = useState(1);
   const remaining = Math.max(
     0,
     Math.ceil((Date.parse(hold.expires) - now) / 1000),
@@ -204,6 +206,29 @@ export function Checkout({ show, hold, back, done }: Props) {
                 total > 0 &&
                 !issue && (
                   <div className="splitBox">
+                    <b>Split with friends</b>
+                    <small>
+                      Confirm one ticket now. Friends get up to three minutes to
+                      pay for the others. Unpaid tickets return to sale.
+                      Simulated payment only.
+                    </small>
+                    {!hold.zone && (
+                      <label>
+                        Your seat
+                        <select
+                          value={payShare}
+                          onChange={(e) => setPayShare(+e.target.value)}
+                        >
+                          {[...hold.seats]
+                            .sort((a, b) => a - b)
+                            .map((n, i) => (
+                              <option key={n} value={i + 1}>
+                                {seatLabel(n)}
+                              </option>
+                            ))}
+                        </select>
+                      </label>
+                    )}
                     <button
                       className="chip w-full"
                       onClick={async () => {
@@ -211,7 +236,11 @@ export function Checkout({ show, hold, back, done }: Props) {
                         try {
                           const group = await api<{ id: string }>(
                             "/events/" + show.id + "/groups",
-                            { holdId: hold.id },
+                            {
+                              holdId: hold.id,
+                              payShare,
+                              expectedPrice: hold.price,
+                            },
                           );
                           location.hash = "group/" + group.id;
                         } catch (e) {
@@ -220,13 +249,8 @@ export function Checkout({ show, hold, back, done }: Props) {
                         }
                       }}
                     >
-                      Split with friends
+                      Pay {money(hold.price)} &amp; invite friends
                     </button>
-                    <small>
-                      Share a 10-minute link. Each paid ticket is confirmed
-                      immediately. Unpaid tickets are released when time runs
-                      out.
-                    </small>
                   </div>
                 )}
             </>

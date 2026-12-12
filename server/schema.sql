@@ -64,6 +64,13 @@ CREATE TABLE IF NOT EXISTS holds (
  PRIMARY KEY(event_id,seat)
 );
 CREATE INDEX IF NOT EXISTS hold_lookup ON holds(hold_id);
+-- Keep the deadline even if someone releases and reselects the same seats.
+CREATE TABLE IF NOT EXISTS checkout_windows (
+ event_id uuid REFERENCES events, owner uuid REFERENCES users, hold_id uuid NOT NULL,
+ deadline timestamptz NOT NULL, split boolean NOT NULL DEFAULT false,
+ PRIMARY KEY(event_id,owner)
+);
+CREATE INDEX IF NOT EXISTS window_hold ON checkout_windows(hold_id);
 ALTER TABLE holds ADD COLUMN IF NOT EXISTS kind text NOT NULL DEFAULT 'regular';
 ALTER TABLE holds ADD COLUMN IF NOT EXISTS zone text;
 ALTER TABLE holds ADD COLUMN IF NOT EXISTS price numeric(10,2);
@@ -102,6 +109,7 @@ CREATE TABLE IF NOT EXISTS shares (
  booking uuid UNIQUE REFERENCES bookings,
  PRIMARY KEY(group_id,ordinal), UNIQUE(group_id,seat)
 );
+ALTER TABLE split_groups ADD COLUMN IF NOT EXISTS leader_share int;
 
 CREATE TABLE IF NOT EXISTS claims (
  event_id uuid NOT NULL,

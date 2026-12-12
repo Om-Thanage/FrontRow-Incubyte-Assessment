@@ -96,7 +96,7 @@ export function Access({
                 ? action.run(
                     path + "/waitlist",
                     z ? { zone: z } : {},
-                    "Check My bookings for your waitlist and 10-minute offer.",
+                    "Check My bookings for your waitlist and two-minute offer.",
                   )
                 : login()
             }
@@ -107,7 +107,7 @@ export function Access({
       {!!sections.length && (
         <small className="block mb-3">
           One waitlist place per show. The next available single ticket is held
-          for ten minutes in My bookings.
+          for two minutes in My bookings.
         </small>
       )}
       {!loggedIn && (

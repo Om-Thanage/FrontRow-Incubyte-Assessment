@@ -45,8 +45,8 @@ export async function promote(c: PoolClient, event: Inventory) {
     if (seat > area.end) continue;
     await c.query(
       `INSERT INTO holds(event_id,seat,owner,hold_id,expires,kind,zone,price)
-    VALUES($1,$2,$3,gen_random_uuid(),statement_timestamp()+interval '10 minutes','offer',$4,$5)`,
-      [event.id, seat, owner, zone, area.price],
+    VALUES($1,$2,$3,gen_random_uuid(),least(statement_timestamp()+interval '2 minutes',$6::timestamptz),'offer',$4,$5)`,
+      [event.id, seat, owner, zone, area.price, event.date],
     );
     await c.query("DELETE FROM waitlist WHERE event_id=$1 AND owner=$2", [
       event.id,

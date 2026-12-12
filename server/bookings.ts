@@ -81,6 +81,10 @@ export function bookings(api: Router, db: Pool, now: () => number) {
         await promote(client, event);
         return { status: 402, body: await receipt(client, bookingId) };
       }
+      if (input.holdId)
+        await client.query("DELETE FROM checkout_windows WHERE hold_id=$1", [
+          input.holdId,
+        ]);
       return { status: 201, body: await receipt(client, bookingId) };
     });
     if (input.simulateIssue)

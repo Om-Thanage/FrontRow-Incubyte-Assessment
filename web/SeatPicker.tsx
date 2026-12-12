@@ -405,6 +405,7 @@ export function SeatPicker({
                           }
                           disabled={
                             busy ||
+                            (seats.length >= 6 && !seats.includes(n)) ||
                             (!!kind &&
                               (!accessible ||
                                 (c === 1 && !seats.includes(n - 1)))) ||

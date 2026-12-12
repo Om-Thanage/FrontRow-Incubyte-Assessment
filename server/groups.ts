@@ -9,11 +9,33 @@ import { promote } from "./waitlist.ts";
 
 export function groups(api: Router, db: Pool, now: () => number) {
   api.post("/events/:id/groups", async (req, res) => {
-    const id = z.uuid().parse(req.body?.holdId);
+    const {
+      holdId: id,
+      payShare,
+      expectedPrice,
+    } = z
+      .object({
+        holdId: z.uuid(),
+        payShare: z.int().min(1).max(6),
+        expectedPrice: z.number().positive(),
+      })
+      .parse(req.body);
     const user = res.locals.user.id;
     res.status(201).json(
       await transaction(db, async (c) => {
         const e = await openShow(c, req.params.id, now);
+        const previous = (
+          await c.query(
+            `SELECT id,expires,price::float AS price,leader_share AS ordinal
+        FROM split_groups WHERE id=$1 AND event_id=$2 AND leader=$3`,
+            [id, e.id, user],
+          )
+        ).rows[0];
+        if (previous) {
+          if (previous.price !== expectedPrice || previous.ordinal !== payShare)
+            throw new Problem(409, "This group has already been created.");
+          return { id, expires: previous.expires };
+        }
         const holds = await c.query(
           `SELECT seat,price,zone FROM holds WHERE event_id=$1 AND owner=$2 AND hold_id=$3 AND kind='regular'
      AND expires>statement_timestamp() ORDER BY seat`,
@@ -21,6 +43,7 @@ export function groups(api: Router, db: Pool, now: () => number) {
         );
         if (
           holds.rows.length < 2 ||
+          payShare > holds.rows.length ||
           holds.rows.length > 6 ||
           holds.rows.some((h) => reserved(e, h.seat))
         )
@@ -31,14 +54,14 @@ export function groups(api: Router, db: Pool, now: () => number) {
         const { price, zone } = holds.rows[0];
         if (
           !price ||
-          Number(price) <= 0 ||
+          Number(price) !== expectedPrice ||
           (!zone && Number(price) !== Number(e.price))
         )
           throw new Problem(409, "Check the latest price before splitting.");
         if (
           (
             await c.query(
-              "SELECT FROM split_groups WHERE event_id=$1 AND leader=$2 AND expires>statement_timestamp()",
+              "SELECT FROM holds WHERE event_id=$1 AND owner=$2 AND kind='split' AND expires>statement_timestamp()",
               [e.id, user],
             )
           ).rowCount
@@ -49,9 +72,9 @@ export function groups(api: Router, db: Pool, now: () => number) {
           );
         const group = (
           await c.query(
-            `INSERT INTO split_groups(id,event_id,leader,zone,price,expires)
-   VALUES($1,$2,$3,$4,$5,least(statement_timestamp()+interval '10 minutes',$6::timestamptz)) RETURNING id,expires`,
-            [id, e.id, user, zone, price, e.date],
+            `INSERT INTO split_groups(id,event_id,leader,zone,price,expires,leader_share)
+   VALUES($1,$2,$3,$4,$5,least(statement_timestamp()+interval '3 minutes',$6::timestamptz),$7) RETURNING id,expires`,
+            [id, e.id, user, zone, price, e.date, payShare],
           )
         ).rows[0];
         const changed = await c.query(
@@ -63,6 +86,30 @@ export function groups(api: Router, db: Pool, now: () => number) {
         await c.query(
           "INSERT INTO shares(group_id,ordinal,seat) SELECT $1,row_number() OVER (ORDER BY seat),seat FROM holds WHERE hold_id=$1",
           [id],
+        );
+        // The organizer's ticket and the invite are committed together.
+        const seat = holds.rows[payShare - 1].seat;
+        await c.query("DELETE FROM holds WHERE hold_id=$1 AND seat=$2", [
+          id,
+          seat,
+        ]);
+        const booking = await issue(
+          c,
+          user,
+          e.id,
+          [seat],
+          price,
+          zone,
+          now(),
+          "Split payment",
+        );
+        await c.query(
+          "UPDATE shares SET booking=$3 WHERE group_id=$1 AND ordinal=$2",
+          [id, payShare, booking],
+        );
+        await c.query(
+          "UPDATE checkout_windows SET split=true,deadline=$2 WHERE hold_id=$1",
+          [id, group.expires],
         );
         return group;
       }),
@@ -134,6 +181,10 @@ export function groups(api: Router, db: Pool, now: () => number) {
       await c.query(
         "UPDATE shares SET booking=$3 WHERE group_id=$1 AND ordinal=$2",
         [id, share, booking],
+      );
+      await c.query(
+        "DELETE FROM checkout_windows WHERE hold_id=$1 AND NOT EXISTS(SELECT FROM shares WHERE group_id=$1 AND booking IS NULL)",
+        [id],
       );
       return receipt(c, booking);
     });
