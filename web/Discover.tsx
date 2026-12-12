@@ -55,7 +55,7 @@ export function Discover({ shows, search, clear, choose }: Props) {
   const [slide, setSlide] = useState(0);
   const [category, setCategory] = useState("");
   const [filters, setFilters] = useState(defaults);
-  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState<Filters | null>(null);
   const categories = [...new Set(shows.map((e) => e.category))];
   const highlighted = shows.find((e) => e.art === -1);
   const featured = [
@@ -173,7 +173,7 @@ export function Discover({ shows, search, clear, choose }: Props) {
             );
           })}
         </div>
-        <button className="chip" onClick={() => setOpen(true)}>
+        <button className="chip" onClick={() => setDraft(filters)}>
           <SlidersHorizontal />
           Filters {filtered || ""}
         </button>
@@ -232,17 +232,14 @@ export function Discover({ shows, search, clear, choose }: Props) {
           </p>
         </div>
       )}
-      {open && (
-        <Modal title="Filters" close={() => setOpen(false)}>
+      {draft && (
+        <Modal title="Filters" close={() => setDraft(null)}>
           <form
             className="grid grid-cols-2 gap-4 mt-5"
             onSubmit={(e) => {
               e.preventDefault();
-              const values = Object.fromEntries(
-                new FormData(e.currentTarget),
-              ) as Filters;
-              setFilters(values);
-              setOpen(false);
+              setFilters(draft);
+              setDraft(null);
             }}
           >
             <label>
@@ -250,12 +247,8 @@ export function Discover({ shows, search, clear, choose }: Props) {
               <input
                 type="date"
                 name="from"
-                defaultValue={filters.from}
-                onChange={(e) => {
-                  e.currentTarget.form!.querySelector<HTMLInputElement>(
-                    "[name=to]",
-                  )!.min = e.target.value;
-                }}
+                value={draft.from}
+                onChange={(e) => setDraft({ ...draft, from: e.target.value })}
               />
             </label>
             <label>
@@ -263,8 +256,9 @@ export function Discover({ shows, search, clear, choose }: Props) {
               <input
                 type="date"
                 name="to"
-                min={filters.from}
-                defaultValue={filters.to}
+                min={draft.from}
+                value={draft.to}
+                onChange={(e) => setDraft({ ...draft, to: e.target.value })}
               />
             </label>
             <label>
@@ -274,12 +268,8 @@ export function Discover({ shows, search, clear, choose }: Props) {
                 name="min"
                 min="0"
                 step="0.01"
-                defaultValue={filters.min}
-                onChange={(e) => {
-                  e.currentTarget.form!.querySelector<HTMLInputElement>(
-                    "[name=max]",
-                  )!.min = e.target.value || "0";
-                }}
+                value={draft.min}
+                onChange={(e) => setDraft({ ...draft, min: e.target.value })}
               />
             </label>
             <label>
@@ -287,9 +277,10 @@ export function Discover({ shows, search, clear, choose }: Props) {
               <input
                 type="number"
                 name="max"
-                min={filters.min || 0}
+                min={draft.min || 0}
                 step="0.01"
-                defaultValue={filters.max}
+                value={draft.max}
+                onChange={(e) => setDraft({ ...draft, max: e.target.value })}
               />
             </label>
             <button
@@ -297,7 +288,7 @@ export function Discover({ shows, search, clear, choose }: Props) {
               className="link"
               onClick={() => {
                 setFilters(defaults);
-                setOpen(false);
+                setDraft(null);
               }}
             >
               Reset

@@ -48,6 +48,11 @@ test("mobile category selection and empty state", async ({ page }) => {
   await page.getByPlaceholder(/Search/).fill("no such show");
   await expect(page.getByText("No events found")).toBeVisible();
   await page.getByRole("button", { name: "Clear filters" }).click();
+  await page.getByRole("button", { name: "Filters", exact: true }).click();
+  await page.getByLabel("Max price").fill("500");
+  await page.getByRole("button", { name: "Apply filters" }).click();
+  await expect(page.getByRole("article")).toHaveCount(1);
+  await page.getByRole("button", { name: "Clear filters" }).click();
   await page.getByRole("button", { name: "Book tickets" }).first().click();
   await page.getByRole("button", { name: "Seat C5" }).click();
   await expect(page.getByTestId("sightline")).toContainText("C5");
