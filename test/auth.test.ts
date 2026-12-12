@@ -2,6 +2,15 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fixture, credentials } from "./fixture.ts";
 
+test("logout revokes only the submitted session", async (t) => {
+  const { request } = await fixture(t);
+  const first = (await request("/auth/register", credentials)).data.token;
+  const second = (await request("/auth/login", credentials)).data.token;
+  assert.equal((await request("/auth/logout", {}, first)).status, 200);
+  assert.equal((await request("/events", undefined, first)).status, 401);
+  assert.equal((await request("/events", undefined, second)).status, 200);
+});
+
 test("registration creates a fan even if the client requests admin rights", async (t) => {
   const { request } = await fixture(t);
   const result = await request("/auth/register", {

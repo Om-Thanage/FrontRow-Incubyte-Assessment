@@ -2,6 +2,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { catalog, show } from "./catalog.ts";
 
+test("the guest preview excludes admin-created listings", async (t) => {
+  const { request } = await catalog(t);
+  assert.deepEqual((await request("/preview")).data, []);
+  assert.equal((await request("/events/search")).status, 401);
+});
+
 test("admins manage event details and inventory, codes are unique even on update", async (t) => {
   const { request, add, staff, fan, event, path, list } = await catalog(t);
   assert.ok(event.id);

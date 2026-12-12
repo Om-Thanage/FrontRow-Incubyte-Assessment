@@ -26,7 +26,7 @@ export async function fixture(t: TestContext) {
   });
   const address = server.address();
   if (!address || typeof address === "string") throw Error("Missing port");
-  const port=address.port
+  const port = address.port;
   async function request(
     path: string,
     body?: unknown,
@@ -34,18 +34,15 @@ export async function fixture(t: TestContext) {
     method = body === undefined ? "GET" : "POST",
     key = "",
   ) {
-    const response = await fetch(
-      "http://127.0.0.1:" + port + "/api" + path,
-      {
-        method,
-        headers: {
-          "Content-Type": "application/json",
-          authorization: "Bearer " + token,
-          ...(key ? { "Idempotency-Key": key } : {}),
-        },
-        body: JSON.stringify(body),
+    const response = await fetch("http://127.0.0.1:" + port + "/api" + path, {
+      method,
+      headers: {
+        "Content-Type": "application/json",
+        authorization: "Bearer " + token,
+        ...(key ? { "Idempotency-Key": key } : {}),
       },
-    );
+      body: JSON.stringify(body),
+    });
     return { status: response.status, data: await response.json() };
   }
   return {

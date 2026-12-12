@@ -14,8 +14,10 @@ const server = new EmbeddedPostgres({
   password,
   persistent: false,
   autoRehydrateSymlinks: true,
-  initdbFlags: ["--encoding=UTF8","--no-sync"],
-  onLog: (message) => {if (/FATAL|ERROR/.test(message)) console.error(message)},
+  initdbFlags: ["--encoding=UTF8", "--no-sync"],
+  onLog: (message) => {
+    if (/FATAL|ERROR/.test(message)) console.error(message);
+  },
 });
 await server.initialise();
 await server.start();

@@ -3,6 +3,37 @@ import assert from "node:assert/strict";
 import { catalog, show } from "./catalog.ts";
 import { credentials } from "./fixture.ts";
 
+test("a database error during claim insertion rolls back the whole receipt", async (t) => {
+  const { db, request, fan, path, list } = await catalog(t);
+  await db.query(
+    "ALTER TABLE claims ADD CONSTRAINT test_unavailable CHECK(seat<>2)",
+  );
+  const failed = await request(path + "/book", { tickets: 2 }, fan);
+  assert.equal(failed.status, 500);
+  assert.deepEqual((await request("/bookings/me", undefined, fan)).data, []);
+  assert.equal((await list())[0].available, 4);
+  assert.equal(
+    (await request(path + "/book", { tickets: 1 }, fan)).status,
+    201,
+  );
+});
+
+test("capacity additions racing a sale preserve the inventory balance", async (t) => {
+  const { request, fan, staff, path, list } = await catalog(t);
+  const results = await Promise.all([
+    request(path + "/book", { tickets: 3 }, fan),
+    request(path + "/add-seats", { seats: 5 }, staff),
+    request(path + "/add-seats", { seats: 2 }, staff),
+  ]);
+  assert.deepEqual(
+    results.map((r) => r.status),
+    [201, 200, 200],
+  );
+  const [event] = await list();
+  assert.equal(event.seats, 11);
+  assert.equal(event.available, 8);
+});
+
 test("counts and explicit seat lists must agree and be in range; failed groups consume nothing", async (t) => {
   const { request, path, fan, list } = await catalog(t);
   for (const tickets of [0, -1, 1.5, "1", null, undefined]) {
