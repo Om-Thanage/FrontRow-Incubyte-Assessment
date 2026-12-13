@@ -2,6 +2,7 @@ import express, { type ErrorRequestHandler } from "express";
 import type { Pool } from "pg";
 import { ZodError } from "zod";
 import { auth, type Login } from "./auth.ts";
+import { accountServices, type AccountServices } from "./security.ts";
 import { events, publicListing } from "./events.ts";
 import { bookings } from "./bookings.ts";
 import { Problem } from "./problem.ts";
@@ -18,6 +19,7 @@ export async function createApp(
   now = Date.now,
   admin?: Login,
   cache?: ReturnType<typeof upstash>,
+  services: AccountServices = accountServices(),
 ) {
   const app = express();
   app.disable("x-powered-by");
@@ -37,7 +39,7 @@ export async function createApp(
     );
     res.json(result.rows.map(publicListing));
   });
-  await auth(api, db, now, admin);
+  await auth(api, db, now, services, admin);
   api.use(cached);
   api.use((req, res, next) => {
     if (req.method !== "GET" && !req.path.endsWith("/reviews"))

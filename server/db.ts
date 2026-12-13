@@ -35,4 +35,7 @@ export const migrate = (pool: Pool) =>
     await client.query(
       readFileSync(new URL("./schema.sql", import.meta.url), "utf8"),
     );
+    await client.query(
+      readFileSync(new URL("./account.sql", import.meta.url), "utf8"),
+    );
   });
