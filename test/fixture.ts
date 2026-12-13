@@ -19,7 +19,13 @@ export async function fixture(
   await db.query("CREATE SCHEMA " + schema);
   await migrate(db);
   let time = Date.parse("2030-02-01T00:00:00Z");
-  const app = await createApp(db, () => time, admin, cache);
+  const mail: { to: string; code: string }[] = [];
+  const app = await createApp(db, () => time, admin, cache, {
+    key: randomBytes(32),
+    send: async (to, code) => {
+      mail.push({ to, code });
+    },
+  });
   const server = app.listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(async () => {
@@ -54,6 +60,7 @@ export async function fixture(
   }
   return {
     request,
+    mail,
     db,
     setTime: (value: string) => (time = Date.parse(value)),
   };
