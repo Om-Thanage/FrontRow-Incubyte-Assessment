@@ -32,9 +32,20 @@ Use Node.js 24.12 or newer on the 24.x line, npm and a dedicated PostgreSQL data
 
 Startup applies [the schema](server/schema.sql). The database role needs permission to create tables, views and indexes in the public schema. With `SEED=true` the server inserts seven fictional events relative to first launch. Existing codes are skipped on restart. Admin settings create an account once. Changing the variables later does not reset an existing password or promote a registered fan.
 
+## Account settings
+
+Fans and organizers can open [Account](https://frontrow.omthanage.dev/#account) from their profile in the header. See [desktop](docs/account.png) and [mobile](docs/account-mobile.png).
+
+- **Change email** verifies the current password and sends an eight-digit code to the new inbox. Enter it in the same session within ten minutes. Until verification succeeds, the existing address remains valid.
+- **Change password** checks the current password. **Forgot password?** on the sign-in form sends a single-use code to the existing inbox. A reset signs out every session and keeps two-factor authentication enabled.
+- **Two-factor authentication** works with an authenticator app. Scan the QR code or enter the setup key, confirm the six-digit code and save the eight recovery codes. Each works once. Use a fresh code for sign-in and security changes.
+- **Active sessions** shows the browser, platform, sign-in time and expiry. Sign out a single session or all others. Changes to the email, password or authenticator sign out other sessions.
+
+Local startup also applies [the account migration](server/account.sql). Set `ACCOUNT_KEY` to 32 random bytes encoded as 64 hex characters. Generate it once per database and keep it private and backed up. Every server using that database needs the same key to decrypt enrolled authenticators. For outbound messages set `RESEND_API_KEY` and `MAIL_FROM` to a verified sender address. Without a sender the email routes return 503. Tests use an isolated mailbox.
+
 ## Deploy on Vercel
 
-Use the Vite preset and Node.js 24. Initialize the PostgreSQL schema and administrator once with the local startup procedure. Set `DATABASE_URL`, `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` as sensitive production variables in the linked Vercel project. Keep the bootstrap credentials and provider claim links local. Run `vercel deploy --prod` from this directory.
+Use the Vite preset and Node.js 24 or newer. Initialize PostgreSQL and the administrator once with the local startup procedure. Configure the account variables above alongside `DATABASE_URL`, `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` in the linked Vercel project. Store secrets as sensitive production variables. Keep the bootstrap credentials and provider claim links local. Run `vercel deploy --prod` from this directory.
 
 Vercel serves the built assets from `dist` and routes `/api/*` and `/live` to the same Node function. Active WebSocket connections keep the inventory checks running. When an instance has been idle, the next request with an authorization header checks for overdue draws and offers. A quiet deployment may therefore delay a draw. PostgreSQL still checks hold expiry at booking time.
 
@@ -89,6 +100,12 @@ Express 5 runs TypeScript directly on Node. PostgreSQL stores accounts, sessions
 | --- | --- | --- |
 | POST /api/auth/register, POST /api/auth/login | Public | Send email and password. Registration creates a fan. |
 | POST /api/auth/logout | Signed in | Revoke the current token |
+| POST /api/auth/forgot, /api/auth/reset | Public | Request a reset code and submit it with the email and new password |
+| GET /api/account | Signed in | Account details, two-factor status and active sessions |
+| POST /api/account/email, /api/account/email/confirm | Signed in | Request and confirm an address change |
+| POST /api/account/password | Signed in | Check current credentials and change the password |
+| POST /api/account/totp/start, /enable, /disable | Signed in | Enroll, confirm or remove an authenticator |
+| DELETE /api/account/sessions/:sid | Signed in | Revoke another session by its public ID or use `others` |
 | GET /api/preview | Public | Upcoming sample events only |
 | GET /api/events | Signed in | Upcoming events, capacity, available count and occupied seat numbers |
 | GET /api/events/search | Signed in | Combine q, name, venue, category, from, to, minPrice and maxPrice |
@@ -168,6 +185,8 @@ npm run test:ui
 The tests start a temporary PostgreSQL server with a random password and override DATABASE_URL for the child process. Run as a regular user. The default test database port is 55440 and can be changed with TEST_PORT. Browser tests serve the built client on port 4178. For an installed Chrome browser set BROWSER_CHANNEL to chrome. The rollback and duplicate tests intentionally trigger database errors. See the [test report](docs/test-report.md) and [CI workflow](.github/workflows/check.yml).
 
 ## My AI Usage
+
+Codex implemented account settings for both roles and wrote tests covering email verification, password resets, two-factor replay, session isolation and recovery codes. The browser test intercepts the email provider request locally.
 
 Codex configured the Vercel deployment, added a test for delayed admission draws and fixed a catalog cache bypass caused by the routing query parameter.
 

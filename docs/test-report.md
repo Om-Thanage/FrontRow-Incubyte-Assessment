@@ -5,8 +5,8 @@ Local run on 13 December 2026, Windows x64, Node.js 24.15.0. The automated suite
 | Check | Result |
 | --- | --- |
 | TypeScript and Vite production build | Passed |
-| API, cache, WebSocket and seat layout tests | 40 passed, 0 failed, 0 skipped |
-| Playwright with installed Chrome | 9 passed, 0 failed |
+| Account, API, cache, WebSocket and seat layout tests | 45 passed, 0 failed, 0 skipped |
+| Playwright with installed Chrome | 10 passed, 0 failed |
 | Live app | WebSocket opened and seven sample events each had two labeled reviews |
 | Hosted PostgreSQL 17.2 smoke check | Admin login, seven listings and logout succeeded |
 | Hosted Upstash Redis | Three consecutive preview requests returned 200 with MISS, HIT and HIT |
@@ -20,6 +20,10 @@ Run `npm ci`, `npm run coverage`, `npm run build`, `npx playwright install chrom
 
 | Scenario | Observed result |
 | --- | --- |
+| Two concurrent uses of a single password reset code | One success and one rejection. Existing sessions stopped working. |
+| Two concurrent sign-ins with one authenticator code | One session created and the replay rejected |
+| Verification from another session | Email unchanged until the original session supplied the correct code |
+| Attempt to revoke a different account’s session | Rejected. The owner could revoke it using its public ID. |
 | 32 concurrent HTTP requests for 4 seats | 4 created, 28 conflicts, seats 1–4 occupied exactly once |
 | Two users request [1, 2] and [2, 3] | One complete pair sold, one conflict |
 | One seat already sold in groups of three and four | Both groups received 409 without consuming any other seats |
@@ -52,8 +56,9 @@ Node's test runner measured the TypeScript modules loaded by the HTTP integratio
 
 | Module | Lines | Branches | Functions |
 | --- | ---: | ---: | ---: |
-| app.ts | 96.46% | 82.76% | 85.71% |
-| auth.ts | 100% | 96.30% | 100% |
+| account.ts | 96.15% | 80.82% | 96.88% |
+| app.ts | 96.52% | 82.76% | 85.71% |
+| auth.ts | 100% | 77.08% | 100% |
 | bookings.ts | 100% | 91.11% | 100% |
 | cache.ts | 81.72% | 91.30% | 66.67% |
 | checkout.ts | 98.77% | 96.47% | 100% |
@@ -65,12 +70,14 @@ Node's test runner measured the TypeScript modules loaded by the HTTP integratio
 | problem.ts | 100% | 100% | 100% |
 | queue.ts | 100% | 83.33% | 100% |
 | reviews.ts | 100% | 90.91% | 100% |
+| security.ts | 88.50% | 87.88% | 90.91% |
 | tickets.ts | 100% | 88.89% | 100% |
 | waitlist.ts | 90.53% | 70.00% | 90.00% |
-| Combined | 96.84% | 88.05% | 92.19% |
+| Combined | 96.08% | 85.77% | 92.98% |
 
 ## Browser journeys
 
+- Change a sign-in email and password, revoke a second session, enroll an authenticator, reset the password and sign in with a recovery code. An isolated mailbox captures the provider request. This checks the application flow without delivering external email.
 - Open a group invitation in a second browser session, pay for separate seats, release one share and transfer another.
 - Verify the checkout confirmation and release control use 14px text with 16px between them at 390px and 1440px viewport widths.
 - Join a waiting room, reserve a wheelchair space with a companion, verify sales and cancel the entire event.
