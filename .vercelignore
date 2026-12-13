@@ -1,0 +1,13 @@
+.env*
+.local/
+*.bundle
+.github/
+docs/
+test-results/
+playwright-report/
+test/
+e2e/
+playwright.config.ts
+README.md
+dist/
+node_modules/
