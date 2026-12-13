@@ -1,15 +1,16 @@
 # Verification report
 
-Local run on 12 December 2026, Windows x64, Node.js 24.15.0. The automated suites used an isolated PostgreSQL process per run. The hosted database was checked separately.
+Local run on 13 December 2026, Windows x64, Node.js 24.15.0. The automated suites used an isolated PostgreSQL process per run. The hosted database was checked separately.
 
 | Check | Result |
 | --- | --- |
 | TypeScript and Vite production build | Passed |
-| API, cache and seat layout tests | 39 passed, 0 failed, 0 skipped |
+| API, cache, WebSocket and seat layout tests | 40 passed, 0 failed, 0 skipped |
 | Playwright with installed Chrome | 9 passed, 0 failed |
 | Live app | WebSocket opened and seven sample events each had two labeled reviews |
 | Hosted PostgreSQL 17.2 smoke check | Admin login, seven listings and logout succeeded |
 | Hosted Upstash Redis | Three consecutive preview requests returned 200 with MISS, HIT and HIT |
+| [Vercel deployment](https://frontrow.omthanage.dev) | Verified HTTPS, seven public shows, Redis HIT and MISS, HTTP 401 for anonymous requests to the private catalog and a WebSocket connection. Chrome rendered the 3D preview and opened the admin dashboard after sign-in. |
 
 ## Reproduce
 
@@ -52,20 +53,21 @@ Node's test runner measured the TypeScript modules loaded by the HTTP integratio
 | Module | Lines | Branches | Functions |
 | --- | ---: | ---: | ---: |
 | app.ts | 96.46% | 82.76% | 85.71% |
-| auth.ts | 100% | 96.15% | 100% |
+| auth.ts | 100% | 96.30% | 100% |
 | bookings.ts | 100% | 91.11% | 100% |
-| cache.ts | 81.11% | 90.91% | 62.50% |
+| cache.ts | 81.72% | 91.30% | 66.67% |
 | checkout.ts | 98.77% | 96.47% | 100% |
 | db.ts | 100% | 70% | 100% |
 | events.ts | 99.26% | 92.98% | 95.24% |
 | exchange.ts | 95.62% | 84.38% | 100% |
 | groups.ts | 97.18% | 79.49% | 100% |
+| live.ts | 97.83% | 81.82% | 66.67% |
 | problem.ts | 100% | 100% | 100% |
 | queue.ts | 100% | 83.33% | 100% |
 | reviews.ts | 100% | 90.91% | 100% |
 | tickets.ts | 100% | 88.89% | 100% |
-| waitlist.ts | 90.53% | 67.74% | 90.00% |
-| Combined | 96.81% | 87.94% | 94.78% |
+| waitlist.ts | 90.53% | 70.00% | 90.00% |
+| Combined | 96.84% | 88.05% | 92.19% |
 
 ## Browser journeys
 

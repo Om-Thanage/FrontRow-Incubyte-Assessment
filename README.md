@@ -1,5 +1,7 @@
 # Frontrow
 
+[Try Frontrow](https://frontrow.omthanage.dev) · Payments and refunds are simulated.
+
 Frontrow is a ticket booking app for live events. Explore the lineup, see the view from a particular row, pick seats together and review the total before confirming. Organizers can publish a lineup, change prices, add capacity and see how many seats are booked, held and free.
 
 ![Discover the sample lineup](docs/discover.png)
@@ -30,7 +32,13 @@ Use Node.js 24.12 or newer on the 24.x line, npm and a dedicated PostgreSQL data
 
 Startup applies [the schema](server/schema.sql). The database role needs permission to create tables, views and indexes in the public schema. With `SEED=true` the server inserts seven fictional events relative to first launch. Existing codes are skipped on restart. Admin settings create an account once. Changing the variables later does not reset an existing password or promote a registered fan.
 
-### Try a booking
+## Deploy on Vercel
+
+Use the Vite preset and Node.js 24. Initialize the PostgreSQL schema and administrator once with the local startup procedure. Set `DATABASE_URL`, `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` as sensitive production variables in the linked Vercel project. Keep the bootstrap credentials and provider claim links local. Run `vercel deploy --prod` from this directory.
+
+Vercel serves the built assets from `dist` and routes `/api/*` and `/live` to the same Node function. Active WebSocket connections keep the inventory checks running. When an instance has been idle, the next request with an authorization header checks for overdue draws and offers. A quiet deployment may therefore delay a draw. PostgreSQL still checks hold expiry at booking time.
+
+## Try a booking
 
 1. Open **Show details** or an event photo. Read the lineup, performance description and community reviews. Signed-in fans can publish or edit one star rating and comment per event. These are open community opinions. Attendance is not verified.
 2. Choose **Book tickets**. Hover or focus a seat, then expand the preview. Drag or use the arrow keys to look around. **See yourself** moves the camera behind the seated fan in lime. Use **Seat view** to return to eye level.
@@ -160,6 +168,8 @@ npm run test:ui
 The tests start a temporary PostgreSQL server with a random password and override DATABASE_URL for the child process. Run as a regular user. The default test database port is 55440 and can be changed with TEST_PORT. Browser tests serve the built client on port 4178. For an installed Chrome browser set BROWSER_CHANNEL to chrome. The rollback and duplicate tests intentionally trigger database errors. See the [test report](docs/test-report.md) and [CI workflow](.github/workflows/check.yml).
 
 ## My AI Usage
+
+Codex configured the Vercel deployment, added a test for delayed admission draws and fixed a catalog cache bypass caused by the routing query parameter.
 
 Codex implemented flexible payments, fan invitations, randomized admission, event operations, seat recommendations, transfers, resale, live updates, sample reviews and waitlist offers. Tests included simultaneous resale attempts and separate browser sessions paying for the same group.
 
