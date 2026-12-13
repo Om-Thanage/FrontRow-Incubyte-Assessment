@@ -1,5 +1,5 @@
 import { createRoot } from "react-dom/client";
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, lazy, Suspense } from "react";
 import {
   Ticket,
   Search,
@@ -29,13 +29,16 @@ import { GroupPage } from "./Group";
 import "./style.css";
 import "./experience.css";
 import "./tickets.css";
+const Account = lazy(() => import("./Account"));
 
 function App() {
   const [session, setSession] = useState<Session | null>(() =>
     JSON.parse(sessionStorage.getItem("session") ?? "null"),
   );
   const [page, setPage] = useState(location.hash.slice(1) || "discover");
-  const [auth, setAuth] = useState(false);
+  const [auth, setAuth] = useState(
+    () => !session && location.hash === "#account",
+  );
   const [shows, setShows] = useState<Show[]>([]);
   const [items, setItems] = useState<Booking[]>([]);
   const [selected, setSelected] = useState("");
@@ -129,7 +132,9 @@ function App() {
           </button>
           <nav>
             <button
-              className={!bookings && !manage ? "current" : ""}
+              className={
+                !bookings && !manage && page !== "account" ? "current" : ""
+              }
               onClick={() => navigate("discover")}
             >
               <Compass />
@@ -171,9 +176,15 @@ function App() {
           </div>
           {session ? (
             <div className="user">
-              <span title={session.user.email}>
-                {session.user.email[0].toUpperCase()}
-              </span>
+              <button
+                className="profileButton"
+                aria-label="Account settings"
+                title="Account settings"
+                onClick={() => navigate("account")}
+              >
+                <span>{session.user.email[0].toUpperCase()}</span>
+                Account
+              </button>
               <button
                 aria-label="Sign out"
                 title="Sign out"
@@ -206,7 +217,29 @@ function App() {
             </button>
           </div>
         )}
-        {loading ? (
+        {page === "account" ? (
+          session ? (
+            <Suspense fallback={<div className="empty">Loading account…</div>}>
+              <Account
+                updateEmail={(email) => {
+                  const changed = {
+                    ...session,
+                    user: { ...session.user, email },
+                  };
+                  sessionStorage.setItem("session", JSON.stringify(changed));
+                  setSession(changed);
+                }}
+              />
+            </Suspense>
+          ) : (
+            <div className="empty">
+              <h2>Account settings</h2>
+              <button className="primary" onClick={() => setAuth(true)}>
+                Sign in to continue
+              </button>
+            </div>
+          )
+        ) : loading ? (
           <div className="empty">Loading events…</div>
         ) : page.startsWith("group/") ? (
           <GroupPage

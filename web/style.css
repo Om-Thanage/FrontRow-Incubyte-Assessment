@@ -188,8 +188,18 @@ nav .current:after {
 .user {
   gap: 14px;
 }
+.profileButton {
+  font-size: var(--text-label);
+}
+@media (max-width: 350px), (min-width: 861px) and (max-width: 1120px) {
+  .profileButton {
+    font-size: 0;
+    gap: 0;
+  }
+}
 .user span {
   background: var(--lime);
+  font-size: var(--text-label);
   color: black;
   font-weight: 800;
   border-radius: 50%;
