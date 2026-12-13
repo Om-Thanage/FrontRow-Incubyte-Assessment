@@ -16,6 +16,14 @@ test("cached catalog isolates public listings, bypasses user data and invalidate
   const list = () => request("/events", undefined, token);
   assert.equal((await list()).cache, "MISS");
   assert.equal((await list()).cache, "HIT");
+  assert.equal(
+    (await request("/events?path=events", undefined, token)).cache,
+    "HIT",
+  );
+  assert.equal(
+    (await request("/events?path=events&q=music", undefined, token)).cache,
+    null,
+  );
   assert.equal((await request("/events")).status, 401);
   const event = (await request("/events", show, token)).data;
   assert.equal((await list()).cache, "MISS");

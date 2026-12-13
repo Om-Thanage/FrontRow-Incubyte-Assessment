@@ -51,7 +51,10 @@ export function catalogCache(
         : req.path === "/events"
           ? events
           : null;
-    if (!key || Object.keys(req.query).length) return next();
+    // Vercel passes the :path* rewrite through as a query parameter.
+    // Any actual filter or explicit freshness request still bypasses Redis.
+    if (!key || Object.keys(req.query).some((name) => name !== "path"))
+      return next();
     try {
       const [epoch, hit] = (await command(["MGET", version, key])) as (
         string | null
